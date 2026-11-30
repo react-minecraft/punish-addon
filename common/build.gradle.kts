@@ -17,13 +17,13 @@ dependencies {
     compileOnly(libs.cloud.paper)
     compileOnly(libs.configurate.yaml)
     compileOnly("net.kyori:adventure-api:4.20.0")
-    compileOnly("org.slf4j:slf4j-api:2.0.16")
+    compileOnly("org.slf4j:slf4j-api:2.0.20")
 
     testImplementation(libs.react.api)
     testImplementation(libs.actions)
     testImplementation(libs.schedula.common)
     testImplementation(libs.configurate.yaml)
     testImplementation("net.kyori:adventure-api:4.20.0")
-    testImplementation("org.slf4j:slf4j-api:2.0.16")
+    testImplementation("org.slf4j:slf4j-api:2.0.20")
 
 }
