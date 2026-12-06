@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "react_punish_addon",
   "version": "${version}",
-  "name": "React Punish Addon",
+  "name": "punish-addon",
   "description": "Punishment animations for React",
   "environment": "server",
   "depends": {
