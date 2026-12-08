@@ -14,7 +14,7 @@ dependencies {
     api(project(":common"))
     compileOnly(libs.react.api)
     compileOnly(libs.adventure.api)
-    compileOnly("org.jetbrains:annotations:26.0.2")
+    compileOnly("org.jetbrains:annotations:26.1.0")
 }
 
 val addonRuntime = configurations.create("addonRuntime") {
