@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.fabric.loom)
 }
 
+loom {
+    serverOnlyMinecraftJar()
+}
+
 dependencies {
     minecraft("com.mojang:minecraft:${libs.versions.minecraft.get()}")
     api(project(":common"))
