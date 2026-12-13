@@ -85,7 +85,9 @@ public final class ParticlePattern implements ScenePlayback {
                 }
             }
             case "meteor" -> {
-                ring(0.38 * radius, 2.3, angle, 10);
+                final double scale = 1 - 0.65 * Math.max(0, (progress - 0.78) / 0.22);
+                ring(1.72 * radius * scale, 0.08, angle * 0.55, 12);
+                ring(1.04 * radius * scale, 0.12, -angle * 0.43, 8);
                 final double descent = Math.max(0, progress * 2 - 1);
                 if (descent > 0) {
                     ring(0.25, 2 + 4 * (1 - descent * descent), angle, 8);

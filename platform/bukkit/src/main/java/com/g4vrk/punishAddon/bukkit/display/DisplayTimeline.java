@@ -1,9 +1,11 @@
 package com.g4vrk.punishAddon.bukkit.display;
 
+import com.g4vrk.punishAddon.bukkit.display.meteor.MeteorTimeline;
 import com.g4vrk.punishAddon.scene.SceneSpec;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Display keyframes use translation interpolation, including on 1.19.4 clients.
@@ -13,6 +15,7 @@ public final class DisplayTimeline {
     private final DisplayGroup group;
     private final SceneSpec scene;
     private final int[] objects = new int[16];
+    private final @Nullable MeteorTimeline meteor;
 
     public DisplayTimeline(
             final @NotNull DisplayGroup group,
@@ -21,6 +24,7 @@ public final class DisplayTimeline {
 
         this.group = group;
         this.scene = scene;
+        this.meteor = "meteor".equals(scene.id()) ? new MeteorTimeline(group, scene) : null;
 
     }
 
@@ -28,18 +32,13 @@ public final class DisplayTimeline {
             final int tick
     ) {
 
+        if (this.meteor != null) {
+            this.meteor.tick(tick);
+            return;
+        }
         if (tick >= this.scene.impact() && !"cell".equals(this.scene.id())) {
             if (tick == this.scene.impact() && !"anvil".equals(this.scene.id())) {
                 this.group.close();
-                if ("meteor".equals(this.scene.id())) {
-                    for (int i = 0; i < 8; i++) {
-                        final double angle = i * Math.PI / 4;
-                        this.group.block(
-                                StateTypes.MAGMA_BLOCK, (float) Math.cos(angle), 0.025F, (float) Math.sin(angle),
-                                0.46F, 0.09F, 0.46F
-                        );
-                    }
-                }
             }
             return;
         }
@@ -47,7 +46,6 @@ public final class DisplayTimeline {
             case "cell" -> cell(tick);
             case "tnt" -> tnt(tick);
             case "anvil" -> anvil(tick);
-            case "meteor" -> meteor(tick);
             default -> throw new IllegalStateException(this.scene.id());
         }
 
@@ -119,31 +117,6 @@ public final class DisplayTimeline {
             final int step = Math.min(2, this.scene.impact() - tick);
             final float fraction = (float) (tick + step - start) / (this.scene.impact() - start);
             this.group.move(this.objects[0], -0.95F, 5 * (1 - fraction * fraction), -0.95F, step);
-        }
-
-    }
-
-    private void meteor(
-            final int tick
-    ) {
-
-        final int start = Math.min(this.scene.impact() - 2, this.scene.impact() / 2 + 1);
-        if (tick == 0) {
-            this.group.block(StateTypes.RED_CONCRETE, 0, 2.62F, 0, 0.74F, 0.1F, 0.1F);
-            this.group.block(StateTypes.RED_CONCRETE, 0, 2.62F, 0, 0.1F, 0.1F, 0.74F);
-            this.group.block(StateTypes.RED_CONCRETE, 0, 2.28F, 0, 0.1F, 0.78F, 0.1F);
-        } else if (tick == start) {
-            this.objects[0] = this.group.block(StateTypes.MAGMA_BLOCK, 4, 7, -3, 1.5F, 1.5F, 1.5F);
-            this.objects[1] = this.group.item(ItemTypes.FIRE_CHARGE, 4.8F, 8.6F, -3.6F, 1.5F);
-        } else if (tick > start && (tick - start) % 2 == 1) {
-            final int duration = Math.min(2, this.scene.impact() - tick);
-            final float progress = (float) (tick + duration - start) / (this.scene.impact() - start);
-            final float remaining = 1 - progress * progress;
-            final float x = 4 * remaining;
-            final float y = 0.45F + 6.55F * remaining;
-            final float z = -3 * remaining;
-            this.group.move(this.objects[0], x - 0.75F, y, z - 0.75F, duration);
-            this.group.move(this.objects[1], x + 0.8F, y + 1.6F, z - 0.6F, duration);
         }
 
     }

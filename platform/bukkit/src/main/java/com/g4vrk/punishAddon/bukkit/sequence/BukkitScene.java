@@ -143,20 +143,40 @@ final class BukkitScene implements ScenePlayback {
             }
         } else if ("meteor".equals(this.spec.id())) {
             final int start = Math.min(impact - 2, impact / 2 + 1);
-            if (tick <= start) {
-                if (tick % 3 == 0) {
-                    for (int i = 0; i < 16; i++) {
-                        final double angle = i * Math.PI / 8;
-                        dust(0.42 * Math.cos(angle), 2.65 + 0.42 * Math.sin(angle), 0, true);
+            if (this.spec.sound() && (tick == 1 || tick == start || tick == impact - 5)) {
+                for (final Player viewer : this.viewers) {
+                    if (tick == start) {
+                        viewer.playSound(this.origin, "entity.blaze.shoot", 0.62F, 0.55F);
+                    } else {
+                        viewer.playSound(this.origin, "block.respawn_anchor.charge", 0.48F, tick == 1 ? 0.75F : 1.55F);
                     }
                 }
+            }
+            if (tick >= 4 && tick < impact - 4 && tick % 2 == 0) {
+                final double charge = (double) tick / impact;
+                final double radius = this.spec.radius() * (1.47 - 0.65 * charge);
+                for (int i = 0; i < 4; i++) {
+                    final double angle = i * Math.PI * 0.5 + this.spec.speed() * tick * (0.15 + charge);
+                    final double height = 0.12 + 0.32 * Math.pow(Math.sin(tick * 0.17 + i), 2) * charge;
+                    dust(radius * Math.cos(angle), height, radius * Math.sin(angle), i % 2 == 0);
+                }
+            }
+            if (tick <= start) {
                 return;
             }
             final double progress = (double) (tick - start) / (impact - start);
             final double remaining = 1 - progress * progress;
             for (int i = 0; i < 5; i++) {
-                final double offset = remaining + i * 0.025;
-                dust(4 * offset, 1.2 + 6.55 * offset, -3 * offset, i % 2 == 0);
+                final double offset = remaining + i * 0.045;
+                dust(3.7 * offset, 0.94 + 5.5 * offset, -2.2 * offset, i % 3 == 0);
+            }
+            if (tick % 2 == 0) {
+                for (final Player viewer : this.viewers) {
+                    viewer.spawnParticle(
+                            Particle.FLAME, this.origin.getX() + 3.7 * remaining, this.origin.getY() + 0.95 + 5.5 * remaining,
+                            this.origin.getZ() - 2.2 * remaining, 9, 0.42, 0.43, 0.42, 0.025
+                    );
+                }
             }
         }
 
@@ -172,8 +192,16 @@ final class BukkitScene implements ScenePlayback {
             default -> "block.note_block.chime";
         };
         for (final Player viewer : this.viewers) {
-            if ("tnt".equals(this.spec.id()) || "meteor".equals(this.spec.id())) {
+            if ("tnt".equals(this.spec.id())) {
                 viewer.spawnParticle(ExplosionParticle.EMITTER, this.origin.getX(), this.origin.getY() + 1, this.origin.getZ(), 1);
+            }
+            if ("meteor".equals(this.spec.id())) {
+                viewer.spawnParticle(Particle.LAVA, this.origin.getX(), this.origin.getY() + 0.25, this.origin.getZ(), 12, 0.66, 0.12, 0.66, 0.05);
+                if (this.spec.sound()) {
+                    viewer.playSound(this.origin, "block.basalt.break", 0.85F, 0.65F);
+                }
+            }
+            if ("tnt".equals(this.spec.id()) || "meteor".equals(this.spec.id())) {
                 viewer.spawnParticle(Particle.FLAME, this.origin.getX(), this.origin.getY() + 0.7, this.origin.getZ(), 36, 0.7, 0.4, 0.7, 0.12);
             }
             if (this.spec.sound()) {

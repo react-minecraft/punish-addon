@@ -105,7 +105,9 @@ scenes:
   meteor:
     duration: 92
     impact: 58
+    # Масштаб напольной метки и волны. При 1 внешний радиус ≈ 1.86 блока.
     radius: 1
+    # Базовая скорость вращения. Отрицательная меняет направление.
     degrees-per-tick: 9
     primary: '#FF273F'
     secondary: '#FFB73E'

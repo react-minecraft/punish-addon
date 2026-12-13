@@ -105,7 +105,9 @@ scenes:
   meteor:
     duration: 92
     impact: 58
+    # Ground marker and wave scale. At 1 the outer radius is about 1.86 blocks.
     radius: 1
+    # Base rotation speed. Use a negative value to reverse both rings.
     degrees-per-tick: 9
     primary: '#FF273F'
     secondary: '#FFB73E'

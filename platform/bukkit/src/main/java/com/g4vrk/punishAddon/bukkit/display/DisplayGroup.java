@@ -12,6 +12,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
+import com.github.retrooper.packetevents.util.Quaternion4f;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
@@ -31,7 +32,7 @@ public final class DisplayGroup implements AutoCloseable {
     private static final AtomicInteger NEXT = new AtomicInteger(-1500000000);
     private final Location origin;
     private final List<User> audience;
-    private final int[] ids = new int[24];
+    private final int[] ids = new int[40];
     private final int offset;
     private int count;
 
@@ -106,6 +107,52 @@ public final class DisplayGroup implements AutoCloseable {
             viewer.sendPacket(new WrapperPlayServerEntityMetadata(id, metadata));
         }
         return id;
+
+    }
+
+    /**
+     * Moves, scales and tilts a display about its geometric centre. A vanilla
+     * block model uses its lower corner as the transformation origin.
+     */
+    public void pose(
+            final int id,
+            final double x,
+            final double y,
+            final double z,
+            final double width,
+            final double height,
+            final double depth,
+            final double yaw,
+            final double pitch,
+            final int duration
+    ) {
+
+        final double sy = Math.sin(yaw * 0.5);
+        final double cy = Math.cos(yaw * 0.5);
+        final double sp = Math.sin(pitch * 0.5);
+        final double cp = Math.cos(pitch * 0.5);
+        final double cosYaw = 1 - 2 * sy * sy;
+        final double sinYaw = 2 * sy * cy;
+        final double cosPitch = 1 - 2 * sp * sp;
+        final double sinPitch = 2 * sp * cp;
+        final double rotatedDepth = height * sinPitch + depth * cosPitch;
+        final Vector3f translation = new Vector3f(
+                (float) (x - (width * cosYaw + rotatedDepth * sinYaw) * 0.5),
+                (float) (y - (height * cosPitch - depth * sinPitch) * 0.5),
+                (float) (z - (rotatedDepth * cosYaw - width * sinYaw) * 0.5)
+        );
+        final Quaternion4f rotation = new Quaternion4f((float) (cy * sp), (float) (sy * cp), (float) (-sy * sp), (float) (cy * cp));
+        final List<EntityData<?>> metadata = List.of(
+                new EntityData<>(8, EntityDataTypes.INT, 0),
+                new EntityData<>(9, EntityDataTypes.INT, duration),
+                new EntityData<>(10 + this.offset, EntityDataTypes.VECTOR3F, translation),
+                new EntityData<>(11 + this.offset, EntityDataTypes.VECTOR3F, new Vector3f((float) width, (float) height, (float) depth)),
+                new EntityData<>(12 + this.offset, EntityDataTypes.QUATERNION, rotation),
+                new EntityData<>(15 + this.offset, EntityDataTypes.INT, 0xF000F0)
+        );
+        for (final User viewer : this.audience) {
+            viewer.sendPacket(new WrapperPlayServerEntityMetadata(id, metadata));
+        }
 
     }
 
