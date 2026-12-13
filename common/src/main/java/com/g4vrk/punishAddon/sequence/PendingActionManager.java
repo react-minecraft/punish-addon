@@ -156,6 +156,7 @@ public final class PendingActionManager {
         private final PlatformPlayer owner;
         private final Consumer<PlatformPlayer> completion;
         private @Nullable Task task;
+        private @Nullable Runnable cleanup;
         private volatile State state = State.ACTIVE;
 
         private Action(
@@ -194,6 +195,21 @@ public final class PendingActionManager {
 
         }
 
+        /**
+         * Releases the connection's visual resources even if the entity scheduler retires.
+         */
+        public synchronized void onClose(
+                final @NotNull Runnable cleanup
+        ) {
+
+            if (this.state != State.ACTIVE) {
+                cleanup.run();
+                return;
+            }
+            this.cleanup = cleanup;
+
+        }
+
         public synchronized void defer() {
 
             if (this.state != State.ACTIVE) {
@@ -218,6 +234,16 @@ public final class PendingActionManager {
         }
 
         private void cancelAttachedTask() {
+
+            if (this.cleanup != null) {
+                final Runnable callback = this.cleanup;
+                this.cleanup = null;
+                try {
+                    callback.run();
+                } catch (final RuntimeException failure) {
+                    logger.warn("Could not close a punishment scene for {}", this.player, failure);
+                }
+            }
 
             if (this.task != null) {
                 this.task.cancel();

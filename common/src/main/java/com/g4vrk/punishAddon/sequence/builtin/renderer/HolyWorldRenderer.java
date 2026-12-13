@@ -1,5 +1,8 @@
 package com.g4vrk.punishAddon.sequence.builtin.renderer;
 
+import com.g4vrk.punishAddon.scene.ScenePlayback;
+import com.g4vrk.punishAddon.scene.SceneSpec;
+import com.g4vrk.punishAddon.scene.particle.ParticlePattern;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
@@ -9,6 +12,18 @@ import org.jetbrains.annotations.NotNull;
  */
 @ApiStatus.AvailableSince("1.0")
 public interface HolyWorldRenderer {
+
+    /**
+     * Creates an isolated playback, falling back to particles when displays are unavailable.
+     */
+    default @NotNull ScenePlayback scene(
+            final @NotNull PlatformPlayer player,
+            final @NotNull SceneSpec spec
+    ) {
+
+        return new ParticlePattern(spec, (x, y, z, primary) -> dust(player, x, y, z, primary));
+
+    }
 
     /**
      * Prepares the two configured dust colors and size.

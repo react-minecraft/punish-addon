@@ -1,3 +1,16 @@
+# ── React • Punish  /  Action profiles ─────────────────────
+#
+#   /react punish preview meteor     visual preview only
+#   /react reload                    apply changes
+#
+# Timing and colors  →  animations/scenes.yml
+# Legacy   spiral · pulse · orbit · clock · papers · sparks
+# Display  cell · tnt · anvil · meteor
+# Original preset  →  animations/holyworld.yml
+#
+# With true, choose the scene in the command. With false, use selected.
+# Placeholders  {player.name}  {player.uuid}  {reason}
+
 settings:
 
   # The command: /react punish <type> [animation] <players> <reason>

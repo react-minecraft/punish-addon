@@ -1,0 +1,83 @@
+package com.g4vrk.punishAddon.scene;
+
+import com.g4vrk.functionalActions.ExecutableAction;
+import com.g4vrk.punishAddon.sequence.PendingActionManager;
+import com.g4vrk.punishAddon.sequence.SequenceSession;
+import com.g4vrk.punishAddon.sequence.builtin.renderer.HolyWorldRenderer;
+import com.g4vrk.punishAddon.sequence.impl.TimedTickingSequence;
+import com.g4vrk.react.api.platform.player.PlatformPlayer;
+import com.g4vrk.schedula.task.scheduler.TaskScheduler;
+import net.kyori.adventure.audience.Audience;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/**
+ * Reuses the entity scheduler and the existing reconnect contract for all v2 scenes.
+ */
+public final class SceneSequence extends TimedTickingSequence {
+
+    private final SceneSpec spec;
+    private final HolyWorldRenderer renderer;
+    private final PendingActionManager pending;
+
+    public SceneSequence(
+            final @NotNull SceneSpec spec,
+            final @NotNull TaskScheduler<PlatformPlayer> scheduler,
+            final @NotNull HolyWorldRenderer renderer,
+            final @NotNull PendingActionManager pending
+    ) {
+
+        super(spec.duration(), scheduler);
+        this.spec = spec;
+        this.renderer = renderer;
+        this.pending = pending;
+        renderer.configure(spec.primary(), spec.secondary(), spec.size());
+
+    }
+
+    @Override
+    public @NotNull SequenceSession newSession(
+            final @NotNull PlatformPlayer player,
+            final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> completion
+    ) {
+
+        return () -> play(player, target -> completion.accept(target, List.of()));
+
+    }
+
+    public @NotNull String id() {
+
+        return this.spec.id();
+
+    }
+
+    public void preview(
+            final @NotNull PlatformPlayer player
+    ) {
+
+        play(player, target -> {
+
+        });
+
+    }
+
+    private void play(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Consumer<PlatformPlayer> completion
+    ) {
+
+        final ScenePlayback playback = this.renderer.scene(player, this.spec);
+        final PendingActionManager.Action action = this.pending.track(player, completion);
+        action.onClose(playback::close);
+        scheduleVisualSequence(
+                player, action, () -> {
+
+                }, playback::tick, () -> action.complete(player)
+        );
+
+    }
+
+}

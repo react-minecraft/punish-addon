@@ -1,6 +1,11 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
+repositories {
+    maven("https://repo.codemc.io/repository/maven-public/")
+}
+
 dependencies {
+    compileOnly(libs.packetevents)
     api(project(":common"))
     compileOnly(libs.paper.api)
     compileOnly(libs.react.api)

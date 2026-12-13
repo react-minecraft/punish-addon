@@ -1,5 +1,7 @@
 package com.g4vrk.punishAddon.bukkit.sequence;
 
+import com.g4vrk.punishAddon.scene.ScenePlayback;
+import com.g4vrk.punishAddon.scene.SceneSpec;
 import com.g4vrk.punishAddon.sequence.builtin.renderer.HolyWorldRenderer;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
 import org.bukkit.Color;
@@ -87,6 +89,17 @@ public final class BukkitHolyWorldRenderer implements HolyWorldRenderer {
         } finally {
             location.setWorld(null);
         }
+
+    }
+
+    @Override
+    public @NotNull ScenePlayback scene(
+            final @NotNull PlatformPlayer player,
+            final @NotNull SceneSpec spec
+    ) {
+
+        final Palette current = this.palette;
+        return new BukkitScene(requirePlayer(player), spec, DUST_PARTICLE, current.first(), current.second());
 
     }
 

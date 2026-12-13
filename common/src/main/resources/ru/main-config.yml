@@ -1,3 +1,16 @@
+# ── React • Punish  /  Профили действий ─────────────────────
+#
+#   /react punish preview meteor     показ без санкции
+#   /react reload                    применить настройки
+#
+# Сцены и цвета  →  animations/scenes.yml
+# Legacy   spiral · pulse · orbit · clock · papers · sparks
+# Display  cell · tnt · anvil · meteor
+# Прежний профиль  →  animations/holyworld.yml
+#
+# При true сцену выбирают в команде, при false используется selected.
+# Подстановки  {player.name}  {player.uuid}  {reason}
+
 settings:
 
   # Команда: /react punish <тип> [анимация] <игроки> <причина>

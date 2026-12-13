@@ -6,6 +6,8 @@ import com.g4vrk.punishAddon.action.PunishmentActionRunner;
 import com.g4vrk.punishAddon.command.PunishCommand;
 import com.g4vrk.punishAddon.config.AnimationConfig;
 import com.g4vrk.punishAddon.config.PunishType;
+import com.g4vrk.punishAddon.scene.SceneSequence;
+import com.g4vrk.punishAddon.scene.SceneSpec;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.Sequence;
 import com.g4vrk.punishAddon.sequence.builtin.BuiltInSequenceBootstrap;
@@ -58,9 +60,9 @@ public final class ReactPunishAddon extends JavaAddon {
 
     private PendingActionManager pending;
     private PunishmentActionRunner actionRunner;
-    private HolyWorldRenderer renderer;
+    private static final List<String> SCENES = List.of("spiral", "pulse", "orbit", "clock", "papers", "sparks", "cell", "tnt", "anvil", "meteor");
     private Task reconnectMonitor;
-    private volatile LoadedSettings settings = new LoadedSettings(DEFAULT_LABEL, Map.of());
+    private volatile LoadedSettings settings = new LoadedSettings(DEFAULT_LABEL, Map.of(), Map.of());
     private volatile boolean disabled;
 
     @Override
@@ -68,7 +70,7 @@ public final class ReactPunishAddon extends JavaAddon {
 
         this.pending = new PendingActionManager(logger());
         this.actionRunner = new PunishmentActionRunner(environment().scheduler(), logger(), this.pending);
-        this.renderer = loadRenderer();
+
         final LoadedSettings initial = load();
         this.reconnectMonitor = environment().scheduler().schedule(
                 () -> this.pending.pollOnline(environment().platform().onlinePlayers()),
@@ -134,6 +136,21 @@ public final class ReactPunishAddon extends JavaAddon {
     ) {
 
         new PunishCommand(current.label(), current.types(), this::punish).register(environment().commands());
+        if (!current.types().containsKey("preview")) {
+            for (final SceneSequence scene : current.scenes().values()) {
+                environment().commands().register(PunishCommand.ROOT, environment().commands().command(PunishCommand.ROOT)
+                        .literal(current.label())
+                        .literal("preview")
+                        .literal(scene.id())
+                        .permission("react.punish.preview")
+                        .handler(context -> {
+                            final PlatformPlayer player = context.sender().asPlayer();
+                            if (player != null) {
+                                scene.preview(player);
+                            }
+                        }));
+            }
+        }
 
     }
 
@@ -235,14 +252,25 @@ public final class ReactPunishAddon extends JavaAddon {
         final CommentedConfigurationNode main = read(MAIN_CONFIG, MAIN_MIGRATIONS);
         final CommentedConfigurationNode holyWorld = read(HOLYWORLD_CONFIG, ConfigMigrationChain.none());
         final ActionParser<Audience> parser = environment().actions();
-        final Map<String, Sequence<PlatformPlayer>> animations = BuiltInSequenceBootstrap.bootstrap(
+        final CommentedConfigurationNode sceneConfig = read("animations/scenes.yml", ConfigMigrationChain.none());
+        final Map<String, Sequence<PlatformPlayer>> animations = new LinkedHashMap<>(BuiltInSequenceBootstrap.bootstrap(
                 environment().scheduler(),
                 parser,
                 this.actionRunner,
                 this.pending,
                 holyWorld,
-                this.renderer
-        );
+                loadRenderer()
+        ));
+        final Map<String, SceneSequence> scenes = new LinkedHashMap<>();
+        for (final String id : SCENES) {
+            final ConfigurationNode node = sceneConfig.node("scenes", id);
+            if (!node.node("enabled").getBoolean(true)) {
+                continue;
+            }
+            final SceneSequence scene = new SceneSequence(SceneSpec.read(id, node), environment().scheduler(), loadRenderer(), this.pending);
+            scenes.put(id, scene);
+            animations.put(id, scene);
+        }
         final ConfigurationNode settingsNode = main.node("settings");
         /*
          * Older configurations still use the argument-literal key for the command name.
@@ -255,11 +283,11 @@ public final class ReactPunishAddon extends JavaAddon {
         }
         final Map<String, PunishType> types;
         try {
-            types = loadTypes(main.node("types"), animations, parser);
+            types = loadTypes(main.node("types"), Collections.unmodifiableMap(animations), parser);
         } catch (final SerializationException exception) {
             throw new IllegalStateException("Could not read the punishment types", exception);
         }
-        final LoadedSettings loaded = new LoadedSettings(label, types);
+        final LoadedSettings loaded = new LoadedSettings(label, types, Map.copyOf(scenes));
         this.settings = loaded;
         return loaded;
 
@@ -326,7 +354,8 @@ public final class ReactPunishAddon extends JavaAddon {
 
     private record LoadedSettings(
             @NotNull String label,
-            @NotNull Map<String, PunishType> types
+            @NotNull Map<String, PunishType> types,
+            @NotNull Map<String, SceneSequence> scenes
     ) {
 
     }
