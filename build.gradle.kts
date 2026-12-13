@@ -56,6 +56,16 @@ subprojects {
 
     repositories {
 
+        /*
+         * Paper 1.16.5 imports this legacy BOM. Central's default endpoint intermittently
+         * returns a cached 404 on hosted builders. Keep the mirror scoped to this POM.
+         */
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            content {
+                includeVersion("net.kyori", "adventure-bom", "4.7.0")
+            }
+        }
+
         mavenCentral()
 
         maven {
