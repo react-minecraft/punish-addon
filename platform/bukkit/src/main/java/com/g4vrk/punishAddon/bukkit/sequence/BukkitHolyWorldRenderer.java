@@ -1,7 +1,9 @@
 package com.g4vrk.punishAddon.bukkit.sequence;
 
+import com.g4vrk.punishAddon.bukkit.drop.StackDropTrack;
 import com.g4vrk.punishAddon.scene.ScenePlayback;
 import com.g4vrk.punishAddon.scene.SceneSpec;
+import com.g4vrk.punishAddon.scene.drop.DropProfile;
 import com.g4vrk.punishAddon.sequence.builtin.renderer.HolyWorldRenderer;
 import com.g4vrk.react.api.platform.PlatformServer;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
@@ -27,6 +29,19 @@ public final class BukkitHolyWorldRenderer implements HolyWorldRenderer {
 
     private volatile Palette palette;
     private Plugin plugin;
+
+    @Override
+    public @NotNull ScenePlayback stackDrop(
+            final @NotNull PlatformPlayer player,
+            final @NotNull DropProfile profile,
+            final int ticks,
+            final boolean preview,
+            final float volume
+    ) {
+
+        return new StackDropTrack(requirePlayer(player), profile, ticks, preview, volume);
+
+    }
 
     @Override
     public void bind(

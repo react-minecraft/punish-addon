@@ -2,6 +2,7 @@ package com.g4vrk.punishAddon.sequence.builtin.renderer;
 
 import com.g4vrk.punishAddon.scene.ScenePlayback;
 import com.g4vrk.punishAddon.scene.SceneSpec;
+import com.g4vrk.punishAddon.scene.drop.DropProfile;
 import com.g4vrk.punishAddon.scene.particle.ParticlePattern;
 import com.g4vrk.react.api.platform.PlatformServer;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
@@ -13,6 +14,21 @@ import org.jetbrains.annotations.NotNull;
  */
 @ApiStatus.AvailableSince("1.0")
 public interface HolyWorldRenderer {
+
+    /**
+     * A player-bound effect that always ends before a detached scene tail.
+     */
+    default @NotNull ScenePlayback stackDrop(
+            final @NotNull PlatformPlayer player,
+            final @NotNull DropProfile profile,
+            final int ticks,
+            final boolean preview,
+            final float volume
+    ) {
+
+        return ScenePlayback.NONE;
+
+    }
 
     /**
      * Gives platform renderers the owning host for shutdown cleanup.

@@ -16,6 +16,17 @@ settings:
   # The command: /react punish <type> [animation] <players> <reason>
   command: punish
 
+  # ── Loot  /  one slot per POP ─────────────────────────────
+  # Real drops from storage and the hotbar. Armor and the offhand stay equipped.
+  stack-drop:
+    types: [kick, ban]         # [] disables real drops
+    preview: true              # Client-only copies that cannot be collected
+    interval-ticks: 4          # 1–40. A full inventory speeds up to one stack per tick
+    pickup-delay-ticks: 10     # 0–1200. Extra delay after impact
+    spread: 0.19               # 0–0.6. Horizontal speed
+    upward-speed: 0.23         # 0–0.8. Initial upward speed
+    volume: 0.75               # 0–1. POP volume, 0 mutes it
+
 # execute-at: impact runs actions on contact, end runs them after the scene.
 # The original holyworld preset always finishes before running actions.
 types:

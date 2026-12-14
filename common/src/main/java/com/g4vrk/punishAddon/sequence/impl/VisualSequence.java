@@ -3,6 +3,7 @@ package com.g4vrk.punishAddon.sequence.impl;
 import com.g4vrk.functionalActions.ExecutableAction;
 import com.g4vrk.functionalActions.list.ExecutableActionList;
 import com.g4vrk.punishAddon.action.PunishmentActionRunner;
+import com.g4vrk.punishAddon.scene.ScenePlayback;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.SequenceSession;
 import com.g4vrk.react.api.ReloadObserver;
@@ -73,10 +74,21 @@ public abstract class VisualSequence extends TimedTickingSequence implements Rel
             final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> onEnd
     ) {
 
+        return newSession(source, onEnd, ScenePlayback.NONE);
+
+    }
+
+    public final @NotNull SequenceSession newSession(
+            final @NotNull PlatformPlayer source,
+            final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> onEnd,
+            final @NotNull ScenePlayback effect
+    ) {
+
         return () -> {
             final StageActions snapshot = this.actions;
             final Consumer<PlatformPlayer> completion = target -> onEnd.accept(target, snapshot.atEnd());
             final PendingActionManager.Action action = this.pending.track(source, completion);
+            action.onClose(effect::close);
             scheduleVisualSequence(
                     source,
                     action,
@@ -86,6 +98,7 @@ public abstract class VisualSequence extends TimedTickingSequence implements Rel
                     },
                     tick -> {
                         tick(source, tick);
+                        effect.tick(tick);
                         this.actionRunner.run(source, snapshot.thenTick());
                     },
                     () -> action.complete(source)

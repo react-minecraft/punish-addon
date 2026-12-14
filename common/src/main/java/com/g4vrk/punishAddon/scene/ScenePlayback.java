@@ -6,6 +6,10 @@ package com.g4vrk.punishAddon.scene;
 @FunctionalInterface
 public interface ScenePlayback extends AutoCloseable {
 
+    ScenePlayback NONE = tick -> {
+
+    };
+
     void tick(
             final long tick
     );

@@ -1,6 +1,7 @@
 package com.g4vrk.punishAddon.scene;
 
 import com.g4vrk.functionalActions.ExecutableAction;
+import com.g4vrk.punishAddon.scene.drop.DropProfile;
 import com.g4vrk.punishAddon.scene.finish.SceneTailRegistry;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.SequenceSession;
@@ -47,7 +48,7 @@ public final class SceneSequence extends TimedTickingSequence {
             final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> completion
     ) {
 
-        return () -> play(player, target -> completion.accept(target, List.of()), null);
+        return () -> play(player, target -> completion.accept(target, List.of()), null, ScenePlayback.NONE);
 
     }
 
@@ -61,9 +62,18 @@ public final class SceneSequence extends TimedTickingSequence {
             final @NotNull PlatformPlayer player
     ) {
 
+        preview(player, null);
+
+    }
+
+    public void preview(
+            final @NotNull PlatformPlayer player,
+            final @Nullable DropProfile profile
+    ) {
+
         play(player, target -> {
 
-        }, null);
+        }, null, drop(player, profile, true));
 
     }
 
@@ -73,20 +83,45 @@ public final class SceneSequence extends TimedTickingSequence {
             final @NotNull SceneTailRegistry tails
     ) {
 
-        play(player, completion, tails);
+        punish(player, completion, tails, null);
+
+    }
+
+    public void punish(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Consumer<PlatformPlayer> completion,
+            final @Nullable SceneTailRegistry tails,
+            final @Nullable DropProfile profile
+    ) {
+
+        play(player, completion, tails, drop(player, profile, false));
+
+    }
+
+    private @NotNull ScenePlayback drop(
+            final @NotNull PlatformPlayer player,
+            final @Nullable DropProfile profile,
+            final boolean preview
+    ) {
+
+        return profile == null ? ScenePlayback.NONE : this.renderer.stackDrop(
+                player, profile, this.spec.impact(), preview, this.spec.sound() ? this.spec.volume() : 0
+        );
 
     }
 
     private void play(
             final @NotNull PlatformPlayer player,
             final @NotNull Consumer<PlatformPlayer> completion,
-            final @Nullable SceneTailRegistry tails
+            final @Nullable SceneTailRegistry tails,
+            final @NotNull ScenePlayback effect
     ) {
 
         final ScenePlayback playback = this.renderer.scene(player, this.spec);
         final PendingActionManager.Action action = this.pending.track(player, completion);
         final AtomicBoolean transferred = new AtomicBoolean();
         action.onClose(() -> {
+            effect.close();
             if (!transferred.get()) {
                 playback.close();
             }
@@ -96,6 +131,9 @@ public final class SceneSequence extends TimedTickingSequence {
 
                 }, tick -> {
                     playback.tick(tick);
+                    if (tick < this.spec.impact()) {
+                        effect.tick(tick);
+                    }
                     if (tails != null && tick == this.spec.impact()) {
                         transferred.set(tails.transfer(playback, this.spec.impact() + 1, this.spec.duration()));
                         action.complete(player);

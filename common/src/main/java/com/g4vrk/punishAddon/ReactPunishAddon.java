@@ -8,11 +8,13 @@ import com.g4vrk.punishAddon.config.AnimationConfig;
 import com.g4vrk.punishAddon.config.PunishType;
 import com.g4vrk.punishAddon.scene.SceneSequence;
 import com.g4vrk.punishAddon.scene.SceneSpec;
+import com.g4vrk.punishAddon.scene.drop.DropProfile;
 import com.g4vrk.punishAddon.scene.finish.SceneTailRegistry;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.Sequence;
 import com.g4vrk.punishAddon.sequence.builtin.BuiltInSequenceBootstrap;
 import com.g4vrk.punishAddon.sequence.builtin.renderer.HolyWorldRenderer;
+import com.g4vrk.punishAddon.sequence.impl.VisualSequence;
 import com.g4vrk.react.api.addon.JavaAddon;
 import com.g4vrk.react.api.config.migration.ConfigMigrationChain;
 import com.g4vrk.react.api.event.bus.Subscribe;
@@ -64,7 +66,7 @@ public final class ReactPunishAddon extends JavaAddon {
     private PunishmentActionRunner actionRunner;
     private static final List<String> SCENES = List.of("spiral", "pulse", "orbit", "clock", "papers", "sparks", "cell", "tnt", "anvil", "meteor");
     private Task reconnectMonitor;
-    private volatile LoadedSettings settings = new LoadedSettings(DEFAULT_LABEL, Map.of(), Map.of());
+
     private volatile boolean disabled;
 
     @Override
@@ -141,7 +143,9 @@ public final class ReactPunishAddon extends JavaAddon {
             final @NotNull LoadedSettings current
     ) {
 
-        new PunishCommand(current.label(), current.types(), this::punish).register(environment().commands());
+        new PunishCommand(
+                current.label(), current.types(), (player, context) -> punish(player, context, current)
+        ).register(environment().commands());
         if (!current.types().containsKey("preview")) {
             for (final SceneSequence scene : current.scenes().values()) {
                 environment().commands().register(PunishCommand.ROOT, environment().commands().command(PunishCommand.ROOT)
@@ -152,7 +156,7 @@ public final class ReactPunishAddon extends JavaAddon {
                         .handler(context -> {
                             final PlatformPlayer player = context.sender().asPlayer();
                             if (player != null) {
-                                scene.preview(player);
+                                scene.preview(player, current.drop().preview() ? current.drop() : null);
                             }
                         }));
             }
@@ -162,7 +166,8 @@ public final class ReactPunishAddon extends JavaAddon {
 
     private void punish(
             final @NotNull PlatformPlayer player,
-            final @NotNull PunishContext context
+            final @NotNull PunishContext context,
+            final @NotNull LoadedSettings current
     ) {
 
         final Sequence<PlatformPlayer> sequence = context.punishType().sequence(context.animation());
@@ -171,8 +176,19 @@ public final class ReactPunishAddon extends JavaAddon {
             execute(player, context, List.of());
             return;
         }
-        if (context.punishType().executeAtImpact() && sequence instanceof SceneSequence scene) {
-            scene.punishAtImpact(player, target -> execute(target, context, List.of()), this.tails);
+        final DropProfile drop = current.drop().types().contains(context.type()) ? current.drop() : null;
+        if (sequence instanceof SceneSequence scene) {
+            scene.punish(
+                    player, target -> execute(target, context, List.of()),
+                    context.punishType().executeAtImpact() ? this.tails : null, drop
+            );
+            return;
+        }
+        if (drop != null && sequence instanceof VisualSequence visual) {
+            visual.newSession(
+                    player, (target, before) -> execute(target, context, before),
+                    current.renderer().stackDrop(player, drop, Math.toIntExact(visual.duration()), false, 1F)
+            ).start();
             return;
         }
         sequence.newSession(player, (target, before) -> execute(target, context, before)).start();
@@ -264,13 +280,14 @@ public final class ReactPunishAddon extends JavaAddon {
         final CommentedConfigurationNode holyWorld = read(HOLYWORLD_CONFIG, ConfigMigrationChain.none());
         final ActionParser<Audience> parser = environment().actions();
         final CommentedConfigurationNode sceneConfig = read("animations/scenes.yml", ConfigMigrationChain.none());
+        final HolyWorldRenderer renderer = loadRenderer();
         final Map<String, Sequence<PlatformPlayer>> animations = new LinkedHashMap<>(BuiltInSequenceBootstrap.bootstrap(
                 environment().scheduler(),
                 parser,
                 this.actionRunner,
                 this.pending,
                 holyWorld,
-                loadRenderer()
+                renderer
         ));
         final Map<String, SceneSequence> scenes = new LinkedHashMap<>();
         for (final String id : SCENES) {
@@ -298,9 +315,10 @@ public final class ReactPunishAddon extends JavaAddon {
         } catch (final SerializationException exception) {
             throw new IllegalStateException("Could not read the punishment types", exception);
         }
-        final LoadedSettings loaded = new LoadedSettings(label, types, Map.copyOf(scenes));
-        this.settings = loaded;
-        return loaded;
+        return new LoadedSettings(
+                label, types, Map.copyOf(scenes), DropProfile.read(settingsNode.node("stack-drop")), renderer
+        );
+
 
     }
 
@@ -370,7 +388,9 @@ public final class ReactPunishAddon extends JavaAddon {
     private record LoadedSettings(
             @NotNull String label,
             @NotNull Map<String, PunishType> types,
-            @NotNull Map<String, SceneSequence> scenes
+            @NotNull Map<String, SceneSequence> scenes,
+            @NotNull DropProfile drop,
+            @NotNull HolyWorldRenderer renderer
     ) {
 
     }
