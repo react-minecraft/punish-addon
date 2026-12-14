@@ -8,12 +8,24 @@
 # Optional per scene: dust-size (0.1–4), max-viewers (1–64) and sound.
 # Set enabled: false inside a scene to hide it from selection.
 
+# display-details: true adds extra objects on 1.19.4+.
+# false enables lighter effects. Clock and papers use virtual stands.
+# volume: 0.0–1.0 adjusts all scene sounds on Bukkit. Set sound: false to mute.
+# Each effect follows duration and impact.
+
+# lift.height: lift in blocks, 0 disables motion (maximum 2.4).
+# lift.pull: horizontal return strength (0–0.45). Camera rotation remains free.
+
 scenes:
 
   # ── Legacy  •  1.16.5+ ─────────────────────────────
 
   # Double helix
   spiral:
+    lift: {height: 1.12, pull: 0.20}
+    display-details: true
+    dust-size: 0.64
+    volume: 0.8
     duration: 80
     impact: 64
     radius: 0.65
@@ -23,6 +35,10 @@ scenes:
 
   # Pulse
   pulse:
+    lift: {height: 0.85, pull: 0.20}
+    display-details: true
+    dust-size: 0.75
+    volume: 0.8
     duration: 64
     impact: 48
     radius: 0.85
@@ -32,6 +48,10 @@ scenes:
 
   # Orbit
   orbit:
+    lift: {height: 1.08, pull: 0.20}
+    display-details: true
+    dust-size: 0.61
+    volume: 0.8
     duration: 80
     impact: 66
     radius: 1.5
@@ -41,6 +61,10 @@ scenes:
 
   # Time is up
   clock:
+    lift: {height: 0.88, pull: 0.20}
+    display-details: true
+    dust-size: 0.58
+    volume: 0.8
     duration: 72
     impact: 56
     radius: 1.35
@@ -50,6 +74,10 @@ scenes:
 
   # Case closed
   papers:
+    lift: {height: 0.92, pull: 0.20}
+    display-details: true
+    dust-size: 0.52
+    volume: 0.8
     duration: 76
     impact: 56
     radius: 1.25
@@ -59,6 +87,10 @@ scenes:
 
   # Spark cage
   sparks:
+    lift: {height: 0.78, pull: 0.20}
+    display-details: true
+    dust-size: 0.63
+    volume: 0.8
     duration: 68
     impact: 52
     radius: 1
@@ -70,6 +102,10 @@ scenes:
 
   # Cell 404
   cell:
+    lift: {height: 0.48, pull: 0.20}
+    display-details: true
+    dust-size: 0.64
+    volume: 0.8
     duration: 80
     impact: 50
     radius: 1
@@ -81,6 +117,10 @@ scenes:
 
   # TNT blast
   tnt:
+    lift: {height: 1.15, pull: 0.20}
+    display-details: true
+    dust-size: 0.82
+    volume: 0.8
     duration: 76
     impact: 48
     radius: 1.2
@@ -92,6 +132,10 @@ scenes:
 
   # Anvil
   anvil:
+    lift: {height: 0.9, pull: 0.20}
+    display-details: true
+    dust-size: 0.66
+    volume: 0.8
     duration: 66
     impact: 36
     radius: 1.3
@@ -103,6 +147,7 @@ scenes:
 
   # Meteor
   meteor:
+    lift: {height: 1.15, pull: 0.20}
     duration: 92
     impact: 58
     # Ground marker and wave scale. At 1 the outer radius is about 1.86 blocks.

@@ -3,12 +3,14 @@ package com.g4vrk.punishAddon.bukkit.sequence;
 import com.g4vrk.punishAddon.scene.ScenePlayback;
 import com.g4vrk.punishAddon.scene.SceneSpec;
 import com.g4vrk.punishAddon.sequence.builtin.renderer.HolyWorldRenderer;
+import com.g4vrk.react.api.platform.PlatformServer;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.jetbrains.annotations.ApiStatus;
@@ -24,6 +26,16 @@ public final class BukkitHolyWorldRenderer implements HolyWorldRenderer {
     private static final ThreadLocal<Location> REUSABLE_LOCATION = ThreadLocal.withInitial(() -> new Location(null, 0.0D, 0.0D, 0.0D));
 
     private volatile Palette palette;
+    private Plugin plugin;
+
+    @Override
+    public void bind(
+            final @NotNull PlatformServer host
+    ) {
+
+        this.plugin = host.unwrapPlugin(Plugin.class);
+
+    }
 
     @Override
     public void configure(
@@ -99,7 +111,7 @@ public final class BukkitHolyWorldRenderer implements HolyWorldRenderer {
     ) {
 
         final Palette current = this.palette;
-        return new BukkitScene(requirePlayer(player), spec, DUST_PARTICLE, current.first(), current.second());
+        return new BukkitScene(requirePlayer(player), spec, DUST_PARTICLE, current.first(), current.second(), this.plugin);
 
     }
 

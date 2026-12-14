@@ -16,9 +16,12 @@ settings:
   # Команда: /react punish <тип> [анимация] <игроки> <причина>
   command: punish
 
+# execute-at: impact — действие в момент удара, end — после финала сцены.
+# Старый профиль holyworld всегда завершает анимацию перед действием.
 types:
 
   kick:
+    execute-at: impact
 
     animation:
       need-to-select-in-command: true
@@ -28,15 +31,18 @@ types:
       - '[console] kick {player.name} {reason}'
 
   ban:
+    execute-at: impact
 
     animation:
       need-to-select-in-command: false
-      selected: holyworld
+      # Метеорит запускает команду при касании земли. Для ручного выбора включите параметр выше.
+      selected: meteor
 
     actions:
       - '[console] ban {player.name} {reason}'
 
   mute:
+    execute-at: end
 
     animation:
       need-to-select-in-command: true

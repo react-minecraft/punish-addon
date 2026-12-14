@@ -18,8 +18,19 @@ import java.util.Map;
 public record PunishType(
         @NotNull Map<String, Sequence<PlatformPlayer>> animations,
         @NotNull AnimationConfig animation,
-        @NotNull List<ExecutableAction<? super Audience>> actions
+        @NotNull List<ExecutableAction<? super Audience>> actions,
+        boolean executeAtImpact
 ) {
+
+    public PunishType(
+            final @NotNull Map<String, Sequence<PlatformPlayer>> animations,
+            final @NotNull AnimationConfig animation,
+            final @NotNull List<ExecutableAction<? super Audience>> actions
+    ) {
+
+        this(animations, animation, actions, false);
+
+    }
 
     public @Nullable Sequence<PlatformPlayer> sequence(
             final @NotNull String animationId

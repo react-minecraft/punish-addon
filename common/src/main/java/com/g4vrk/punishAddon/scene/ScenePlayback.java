@@ -10,6 +10,15 @@ public interface ScenePlayback extends AutoCloseable {
             final long tick
     );
 
+    /**
+     * Ends player motion and transfers the remaining visual frames to a world-independent clock.
+     */
+    default boolean detach() {
+
+        return false;
+
+    }
+
     @Override
     default void close() {
 

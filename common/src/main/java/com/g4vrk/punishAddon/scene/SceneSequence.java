@@ -1,6 +1,7 @@
 package com.g4vrk.punishAddon.scene;
 
 import com.g4vrk.functionalActions.ExecutableAction;
+import com.g4vrk.punishAddon.scene.finish.SceneTailRegistry;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.SequenceSession;
 import com.g4vrk.punishAddon.sequence.builtin.renderer.HolyWorldRenderer;
@@ -9,8 +10,10 @@ import com.g4vrk.react.api.platform.player.PlatformPlayer;
 import com.g4vrk.schedula.task.scheduler.TaskScheduler;
 import net.kyori.adventure.audience.Audience;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -44,7 +47,7 @@ public final class SceneSequence extends TimedTickingSequence {
             final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> completion
     ) {
 
-        return () -> play(player, target -> completion.accept(target, List.of()));
+        return () -> play(player, target -> completion.accept(target, List.of()), null);
 
     }
 
@@ -60,22 +63,44 @@ public final class SceneSequence extends TimedTickingSequence {
 
         play(player, target -> {
 
-        });
+        }, null);
+
+    }
+
+    public void punishAtImpact(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Consumer<PlatformPlayer> completion,
+            final @NotNull SceneTailRegistry tails
+    ) {
+
+        play(player, completion, tails);
 
     }
 
     private void play(
             final @NotNull PlatformPlayer player,
-            final @NotNull Consumer<PlatformPlayer> completion
+            final @NotNull Consumer<PlatformPlayer> completion,
+            final @Nullable SceneTailRegistry tails
     ) {
 
         final ScenePlayback playback = this.renderer.scene(player, this.spec);
         final PendingActionManager.Action action = this.pending.track(player, completion);
-        action.onClose(playback::close);
+        final AtomicBoolean transferred = new AtomicBoolean();
+        action.onClose(() -> {
+            if (!transferred.get()) {
+                playback.close();
+            }
+        });
         scheduleVisualSequence(
                 player, action, () -> {
 
-                }, playback::tick, () -> action.complete(player)
+                }, tick -> {
+                    playback.tick(tick);
+                    if (tails != null && tick == this.spec.impact()) {
+                        transferred.set(tails.transfer(playback, this.spec.impact() + 1, this.spec.duration()));
+                        action.complete(player);
+                    }
+                }, () -> action.complete(player)
         );
 
     }

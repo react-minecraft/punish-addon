@@ -2,6 +2,7 @@ package com.g4vrk.punishAddon.scene.particle;
 
 import com.g4vrk.punishAddon.scene.ScenePlayback;
 import com.g4vrk.punishAddon.scene.SceneSpec;
+import com.g4vrk.punishAddon.scene.particle.legacy.LegacyParticleTrack;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -13,6 +14,7 @@ public final class ParticlePattern implements ScenePlayback {
 
     private final SceneSpec spec;
     private final PointSink sink;
+    private final ScenePlayback legacy;
 
     public ParticlePattern(
             final @NotNull SceneSpec spec,
@@ -21,6 +23,7 @@ public final class ParticlePattern implements ScenePlayback {
 
         this.spec = spec;
         this.sink = sink;
+        this.legacy = LegacyParticleTrack.create(spec, sink);
 
     }
 
@@ -28,6 +31,11 @@ public final class ParticlePattern implements ScenePlayback {
     public void tick(
             final long tick
     ) {
+
+        if (this.legacy != null) {
+            this.legacy.tick(tick);
+            return;
+        }
 
         final double angle = tick * spec.speed();
         final double radius = this.spec.radius();
@@ -40,48 +48,19 @@ public final class ParticlePattern implements ScenePlayback {
             return;
         }
         switch (spec.id()) {
-            case "spiral" -> {
-                final double x = Math.cos(angle) * radius;
-                final double z = Math.sin(angle) * radius;
-                for (int i = 0; i < 3; i++) {
-                    this.sink.emit(x, 0.45 + i * 0.65, z, (i & 1) == 0);
-                    this.sink.emit(-x, 0.45 + i * 0.65, -z, (i & 1) != 0);
-                }
-            }
-            case "pulse", "tnt" -> {
+            case "tnt" -> {
                 final double height = 0.5 * Math.sin(tick * 0.3);
                 final double x = Math.cos(angle) * radius;
                 final double z = Math.sin(angle) * radius;
                 this.sink.emit(x, 1.25 + height, z, true);
                 this.sink.emit(-x, 1.25 - height, -z, false);
             }
-            case "orbit" -> {
-                final double tilt = Math.toRadians(28.5);
-                final double cos = Math.cos(angle);
-                final double sin = Math.sin(angle);
-                for (int i = 0; i < 12; i++) {
-                    final double x = Math.cos(i * TURN / 12) * radius;
-                    final double z = Math.sin(i * TURN / 12) * radius;
-                    final double side = x * Math.cos(tilt) - 0.75 * Math.sin(tilt);
-                    this.sink.emit(side * cos + z * sin, 0.75 * Math.cos(tilt) + x * Math.sin(tilt), z * cos - side * sin, i % 2 == 0);
-                }
-            }
-            case "clock", "anvil" -> {
+            case "anvil" -> {
                 if (tick % 3 == 0) {
                     ring(radius, 0.08, 0, 12);
                 }
                 for (int i = 1; i <= 5; i++) {
                     this.sink.emit(radius * i / 5 * Math.cos(progress * TURN), 0.12, radius * i / 5 * Math.sin(progress * TURN), false);
-                }
-            }
-            case "papers" -> {
-                for (int i = 0; i < 3; i++) {
-                    final double a = angle + i * TURN / 3;
-                    final double x = radius * Math.cos(a) * (1 - progress);
-                    final double z = radius * Math.sin(a) * (1 - progress);
-                    for (int corner = 0; corner < 4; corner++) {
-                        this.sink.emit(x + (corner % 2 - 0.5) * 0.3, 0.8 + progress + (corner / 2) * 0.4, z, corner != 3);
-                    }
                 }
             }
             case "meteor" -> {
@@ -93,7 +72,7 @@ public final class ParticlePattern implements ScenePlayback {
                     ring(0.25, 2 + 4 * (1 - descent * descent), angle, 8);
                 }
             }
-            case "cell", "sparks" -> {
+            case "cell" -> {
                 final double y = Math.min(2.35, progress * 5);
                 for (int side = 0; side < 4; side++) {
                     final double x = side < 2 ? radius : -radius;

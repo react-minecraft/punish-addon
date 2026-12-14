@@ -8,6 +8,7 @@ import com.g4vrk.punishAddon.config.AnimationConfig;
 import com.g4vrk.punishAddon.config.PunishType;
 import com.g4vrk.punishAddon.scene.SceneSequence;
 import com.g4vrk.punishAddon.scene.SceneSpec;
+import com.g4vrk.punishAddon.scene.finish.SceneTailRegistry;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.Sequence;
 import com.g4vrk.punishAddon.sequence.builtin.BuiltInSequenceBootstrap;
@@ -59,6 +60,7 @@ public final class ReactPunishAddon extends JavaAddon {
     private final Object lifecycleLock = new Object();
 
     private PendingActionManager pending;
+    private SceneTailRegistry tails;
     private PunishmentActionRunner actionRunner;
     private static final List<String> SCENES = List.of("spiral", "pulse", "orbit", "clock", "papers", "sparks", "cell", "tnt", "anvil", "meteor");
     private Task reconnectMonitor;
@@ -69,6 +71,7 @@ public final class ReactPunishAddon extends JavaAddon {
     public void onEnable() {
 
         this.pending = new PendingActionManager(logger());
+        this.tails = new SceneTailRegistry(environment().scheduler());
         this.actionRunner = new PunishmentActionRunner(environment().scheduler(), logger(), this.pending);
 
         final LoadedSettings initial = load();
@@ -89,6 +92,9 @@ public final class ReactPunishAddon extends JavaAddon {
             this.disabled = true;
             if (this.pending != null) {
                 this.pending.clear();
+            }
+            if (this.tails != null) {
+                this.tails.close();
             }
             if (this.reconnectMonitor != null) {
                 this.reconnectMonitor.cancel();
@@ -163,6 +169,10 @@ public final class ReactPunishAddon extends JavaAddon {
         if (sequence == null) {
             logger().warn("Animation '{}' is unavailable, punishing {} without it", context.animation(), player.name());
             execute(player, context, List.of());
+            return;
+        }
+        if (context.punishType().executeAtImpact() && sequence instanceof SceneSequence scene) {
+            scene.punishAtImpact(player, target -> execute(target, context, List.of()), this.tails);
             return;
         }
         sequence.newSession(player, (target, before) -> execute(target, context, before)).start();
@@ -243,6 +253,7 @@ public final class ReactPunishAddon extends JavaAddon {
                     "Multiple HolyWorld renderers are installed for platform '" + platformName + "'"
             );
         }
+        loaded.bind(environment().platform());
         return loaded;
 
     }
@@ -327,7 +338,11 @@ public final class ReactPunishAddon extends JavaAddon {
                 }
                 actions.add(action);
             }
-            types.put(id, new PunishType(animations, animationConfig, List.copyOf(actions)));
+            final String timing = type.node("execute-at").getString("kick".equals(id) || "ban".equals(id) ? "impact" : "end");
+            if (!"impact".equals(timing) && !"end".equals(timing)) {
+                throw new IllegalArgumentException("Expected impact or end at types." + id + ".execute-at");
+            }
+            types.put(id, new PunishType(animations, animationConfig, List.copyOf(actions), "impact".equals(timing)));
         }
         return Collections.unmodifiableMap(types);
 

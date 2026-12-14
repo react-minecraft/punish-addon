@@ -3,6 +3,7 @@ package com.g4vrk.punishAddon.sequence.builtin.renderer;
 import com.g4vrk.punishAddon.scene.ScenePlayback;
 import com.g4vrk.punishAddon.scene.SceneSpec;
 import com.g4vrk.punishAddon.scene.particle.ParticlePattern;
+import com.g4vrk.react.api.platform.PlatformServer;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
@@ -12,6 +13,15 @@ import org.jetbrains.annotations.NotNull;
  */
 @ApiStatus.AvailableSince("1.0")
 public interface HolyWorldRenderer {
+
+    /**
+     * Gives platform renderers the owning host for shutdown cleanup.
+     */
+    default void bind(
+            final @NotNull PlatformServer host
+    ) {
+
+    }
 
     /**
      * Creates an isolated playback, falling back to particles when displays are unavailable.

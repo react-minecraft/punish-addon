@@ -16,9 +16,12 @@ settings:
   # The command: /react punish <type> [animation] <players> <reason>
   command: punish
 
+# execute-at: impact runs actions on contact, end runs them after the scene.
+# The original holyworld preset always finishes before running actions.
 types:
 
   kick:
+    execute-at: impact
 
     animation:
       need-to-select-in-command: true
@@ -28,15 +31,18 @@ types:
       - '[console] kick {player.name} {reason}'
 
   ban:
+    execute-at: impact
 
     animation:
       need-to-select-in-command: false
-      selected: holyworld
+      # Meteor runs the command on impact. Enable the option above for manual selection.
+      selected: meteor
 
     actions:
       - '[console] ban {player.name} {reason}'
 
   mute:
+    execute-at: end
 
     animation:
       need-to-select-in-command: true

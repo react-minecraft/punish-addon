@@ -11,7 +11,10 @@ import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
+import com.github.retrooper.packetevents.protocol.world.states.enums.East;
+import com.github.retrooper.packetevents.protocol.world.states.enums.West;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.util.Quaternion4f;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
@@ -35,6 +38,24 @@ public final class DisplayGroup implements AutoCloseable {
     private final int[] ids = new int[40];
     private final int offset;
     private int count;
+    private double elevation;
+
+    /**
+     * Current vertical offset of the performer. Ground effects stay at the scene origin.
+     */
+    public void follow(
+            final double elevation
+    ) {
+
+        this.elevation = elevation;
+
+    }
+
+    public double elevation() {
+
+        return this.elevation;
+
+    }
 
     public DisplayGroup(
             final @NotNull org.bukkit.Location origin,
@@ -44,6 +65,15 @@ public final class DisplayGroup implements AutoCloseable {
         this.origin = new Location(origin.getX(), origin.getY(), origin.getZ(), 0, 0);
         this.audience = audience;
         this.offset = PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_20_2) ? 0 : 1;
+
+    }
+
+    /**
+     * Reserves one virtual id shared by all connection-local scene renderers.
+     */
+    public static int nextId() {
+
+        return NEXT.getAndDecrement();
 
     }
 
@@ -57,7 +87,12 @@ public final class DisplayGroup implements AutoCloseable {
             final float depth
     ) {
 
-        final int state = WrappedBlockState.getDefaultState(material).getGlobalId();
+        final WrappedBlockState model = WrappedBlockState.getDefaultState(material);
+        if (material == StateTypes.IRON_BARS) {
+            model.setEast(East.TRUE);
+            model.setWest(West.TRUE);
+        }
+        final int state = model.getGlobalId();
         if (state == 0) {
             throw new IllegalArgumentException("Display block resolves to air: " + material);
         }
@@ -94,7 +129,7 @@ public final class DisplayGroup implements AutoCloseable {
         if (this.count == this.ids.length) {
             throw new IllegalStateException("Scene display limit exceeded");
         }
-        final int id = NEXT.getAndDecrement();
+        final int id = nextId();
         final UUID uuid = UUID.randomUUID();
         this.ids[this.count++] = id;
         final List<EntityData<?>> metadata = List.of(
@@ -142,11 +177,49 @@ public final class DisplayGroup implements AutoCloseable {
                 (float) (z - (rotatedDepth * cosYaw - width * sinYaw) * 0.5)
         );
         final Quaternion4f rotation = new Quaternion4f((float) (cy * sp), (float) (sy * cp), (float) (-sy * sp), (float) (cy * cp));
+        transform(id, translation, new Vector3f((float) width, (float) height, (float) depth), rotation, duration);
+
+    }
+
+    /**
+     * Items already rotate about their centre, unlike block models.
+     */
+    public void itemPose(
+            final int id,
+            final double x,
+            final double y,
+            final double z,
+            final double size,
+            final double yaw,
+            final double roll,
+            final int duration
+    ) {
+
+        final double sy = Math.sin(yaw * 0.5);
+        final double cy = Math.cos(yaw * 0.5);
+        final double sr = Math.sin(roll * 0.5);
+        final double cr = Math.cos(roll * 0.5);
+        final Quaternion4f rotation = new Quaternion4f((float) (sy * sr), (float) (sy * cr), (float) (cy * sr), (float) (cy * cr));
+        transform(
+                id, new Vector3f((float) x, (float) y, (float) z),
+                new Vector3f((float) size, (float) size, (float) size), rotation, duration
+        );
+
+    }
+
+    private void transform(
+            final int id,
+            final @NotNull Vector3f translation,
+            final @NotNull Vector3f scale,
+            final @NotNull Quaternion4f rotation,
+            final int duration
+    ) {
+
         final List<EntityData<?>> metadata = List.of(
                 new EntityData<>(8, EntityDataTypes.INT, 0),
                 new EntityData<>(9, EntityDataTypes.INT, duration),
                 new EntityData<>(10 + this.offset, EntityDataTypes.VECTOR3F, translation),
-                new EntityData<>(11 + this.offset, EntityDataTypes.VECTOR3F, new Vector3f((float) width, (float) height, (float) depth)),
+                new EntityData<>(11 + this.offset, EntityDataTypes.VECTOR3F, scale),
                 new EntityData<>(12 + this.offset, EntityDataTypes.QUATERNION, rotation),
                 new EntityData<>(15 + this.offset, EntityDataTypes.INT, 0xF000F0)
         );
