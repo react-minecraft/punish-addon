@@ -18,10 +18,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * One storage slot per beat, timed by the existing player scheduler.
+ * Spreads independent stacks across the rising part of the scene.
  */
 public final class StackDropTrack implements ScenePlayback {
 
+    static final int SLOT_COUNT = 41;
     private static final int STORAGE = 36;
     private static final double GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
     private static final Set<UUID> ACTIVE = ConcurrentHashMap.newKeySet();
@@ -29,6 +30,7 @@ public final class StackDropTrack implements ScenePlayback {
     private final Player player;
     private final DropProfile profile;
     private final int ticks;
+    private final int deadline;
     private final float volume;
     private final @Nullable DropPreview preview;
     private final Location origin = new Location(null, 0, 0, 0);
@@ -38,6 +40,7 @@ public final class StackDropTrack implements ScenePlayback {
     private @Nullable World world;
     private int remaining;
     private int cursor;
+    private long vetoed;
     private int emitted;
     private int next;
     private boolean acquired;
@@ -54,6 +57,8 @@ public final class StackDropTrack implements ScenePlayback {
         this.player = player;
         this.profile = profile;
         this.ticks = ticks;
+        this.deadline = Math.min(ticks, Math.max(5, Math.min(15, ticks * 2 / 5)));
+        this.next = Math.min(3, Math.max(0, this.deadline - 5));
         this.preview = preview ? new DropPreview() : null;
         this.volume = volume * profile.volume();
 
@@ -64,7 +69,7 @@ public final class StackDropTrack implements ScenePlayback {
             final long tick
     ) {
 
-        if (this.closed || tick < this.next || tick >= this.ticks) {
+        if (this.closed || tick < this.next || tick >= this.deadline) {
             return;
         }
         if (!this.player.isOnline() || !this.player.isValid() || this.player.isDead()
@@ -76,22 +81,45 @@ public final class StackDropTrack implements ScenePlayback {
         if (this.world == null) {
             open(inventory);
         }
-        if (this.closed || this.remaining == 0 || tick < this.next || this.player.getWorld() != this.world) {
+        if (this.closed || this.player.getWorld() != this.world) {
+            close();
             return;
         }
-        while (this.cursor < STORAGE) {
-            final int slot = (this.cursor++ + 9) % STORAGE;
+        final int frames = this.deadline - (int) tick;
+        final boolean sweep = frames == 1 && this.preview == null;
+        if (sweep) {
+            /*
+             * A player can move a stack into a slot we already visited while rising.
+             * Scan the live inventory once more without retrying a vetoed transfer.
+             */
+            this.cursor = 0;
+        }
+        int budget = sweep ? SLOT_COUNT : (this.remaining + frames - 1) / frames;
+        final int delay = this.ticks - (int) tick + this.profile.pickupDelay();
+        while (this.cursor < SLOT_COUNT && budget > 0 && !this.closed) {
+            final int index = this.cursor++;
+            final int slot = index < STORAGE ? (index + 9) % STORAGE : index;
+            if ((this.vetoed & (1L << slot)) != 0) {
+                continue;
+            }
             final ItemStack stack = inventory.getItem(slot);
             if (empty(stack)) {
                 continue;
             }
+            if (!this.player.isOnline() || this.player.isDead() || this.player.getWorld() != this.world) {
+                close();
+                return;
+            }
+            budget--;
             this.remaining--;
-            final int left = this.ticks - (int) tick - 1;
-            this.next = (int) tick + Math.min(this.profile.interval(), Math.max(1, left / Math.max(1, this.remaining)));
-            launch(inventory, slot, stack, left);
-            return;
+            launch(inventory, slot, stack, delay);
         }
-        this.remaining = 0;
+        if (this.remaining <= 0 || this.cursor == SLOT_COUNT) {
+            this.next = this.preview == null ? this.deadline - 1 : this.deadline;
+        } else {
+            final int interval = Math.max(1, (frames - 1) / this.remaining);
+            this.next = (int) tick + Math.min(this.profile.interval(), interval);
+        }
 
     }
 
@@ -107,12 +135,11 @@ public final class StackDropTrack implements ScenePlayback {
                 return;
             }
         }
-        for (int slot = 0; slot < STORAGE; slot++) {
+        for (int slot = 0; slot < SLOT_COUNT; slot++) {
             if (!empty(inventory.getItem(slot))) {
                 this.remaining++;
             }
         }
-        this.next = Math.min(5, Math.max(0, this.ticks - this.remaining));
 
     }
 
@@ -120,7 +147,7 @@ public final class StackDropTrack implements ScenePlayback {
             final @NotNull PlayerInventory inventory,
             final int slot,
             final @NotNull ItemStack stack,
-            final int left
+            final int delay
     ) {
 
         this.player.getLocation(this.origin);
@@ -132,8 +159,9 @@ public final class StackDropTrack implements ScenePlayback {
         if (this.preview != null) {
             this.preview.show(this.player, stack, this.origin, this.velocity);
         } else if (!StackTransfer.drop(
-                this.player, inventory, slot, stack, this.origin, this.velocity, left + 1 + this.profile.pickupDelay()
+                this.player, inventory, slot, stack, this.origin, this.velocity, delay
         )) {
+            this.vetoed |= 1L << slot;
             return;
         }
         if (this.volume > 0) {

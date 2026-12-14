@@ -39,7 +39,7 @@ public record DropProfile(
             return new DropProfile(
                     Set.copyOf(node.node("types").getList(String.class, List.of("kick", "ban"))),
                     node.node("preview").getBoolean(true),
-                    node.node("interval-ticks").getInt(4),
+                    node.node("interval-ticks").getInt(1),
                     node.node("pickup-delay-ticks").getInt(10),
                     node.node("spread").getDouble(0.19),
                     node.node("upward-speed").getDouble(0.23),

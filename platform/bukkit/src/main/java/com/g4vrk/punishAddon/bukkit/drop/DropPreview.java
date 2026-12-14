@@ -30,7 +30,7 @@ import java.util.UUID;
  */
 final class DropPreview implements AutoCloseable {
 
-    private final int[] ids = new int[36];
+    private final int[] ids = new int[StackDropTrack.SLOT_COUNT];
     private final List<User> audience = new ArrayList<>();
     private final int itemIndex = PacketEvents.getAPI().getServerManager().getVersion()
             .isOlderThan(ServerVersion.V_1_17) ? 7 : 8;
