@@ -11,6 +11,7 @@ dependencies {
 
     compileOnly(libs.react.api)
     compileOnly(libs.react.common)
+    compileOnly(libs.menu.api) { isTransitive = false }
     compileOnly(libs.actions)
     compileOnly(libs.schedula.common)
 

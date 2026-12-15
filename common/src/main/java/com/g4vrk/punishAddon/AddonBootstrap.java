@@ -18,6 +18,7 @@ public final class AddonBootstrap implements ExtensionBootstrap {
     ) {
 
         context.identify(ExtensionId.addon("punish"), 1);
+        context.optional(ExtensionId.addon("menu"), 1);
 
     }
 

@@ -1,0 +1,167 @@
+# ── React  /  Punish gallery ──────────────────────────────────
+# Open   /react punish preview        Permission   react.punish.preview
+#
+# Edit icon, slots, name and lore. Timing comes from scenes.yml.
+# The {meteor.icon} placeholder hides a disabled effect. Keep the button IDs.
+
+title: "<dark_gray>React · Scene preview"
+size: 54
+
+feedback:
+  heading: "<gray>Choose a scene to preview"
+  busy: "<gray>Wait for the current scene to finish."
+  empty: "<gray>There are no enabled scenes in this pool."
+  playing: "<#70E8CF>▶ <white>{scene}  <dark_gray>·  <gray>{duration} s"
+
+items:
+
+  frame:
+    slots: ["0-3", "5-8", 18, 26, 36, 44, "45-47", "51-53"]
+    material: gray_stained_glass_pane
+    name: " "
+
+  guide:
+    slots: [4]
+    material: book
+    name: " <color:#70E8CF>◆ <white>Preview mode  "
+    lore:
+      - ""
+      - " <white>{count} <gray>available scenes  "
+      - " <gray>Choose an effect to try it on yourself.  "
+      - " <gray>No punishment or item loss.  "
+
+  random:
+    slots: [22]
+    material: ender_eye
+    name: " <color:#70E8CF>✦ <white>Random scene  "
+    lore:
+      - ""
+      - " <gray>Preview rolls have their own history.  "
+      - " <color:#70E8CF>▶ Play  "
+
+  close:
+    slots: [49]
+    material: barrier
+    name: " <color:#FF8B86>✕ <white>Close  "
+
+  meteor:
+    slots: [10]
+    icon: magma_block
+    material: "{meteor.icon}"
+    name: " <color:#FF784E>◆ <white>Meteor  "
+    lore:
+      - ""
+      - " <gray>Counter-rotating rings and a fiery shock wave  "
+      - ""
+      - " <dark_gray>Impact  <white>{meteor.impact} s    <dark_gray>Duration  <white>{meteor.duration} s  "
+      - " <color:#FF784E>▶ Preview  "
+
+  tnt:
+    slots: [11]
+    icon: tnt
+    material: "{tnt.icon}"
+    name: " <color:#FF645C>◆ <white>Chain reaction  "
+    lore:
+      - ""
+      - " <gray>Charges close in and burst into fragments  "
+      - ""
+      - " <dark_gray>Impact  <white>{tnt.impact} s    <dark_gray>Duration  <white>{tnt.duration} s  "
+      - " <color:#FF645C>▶ Preview  "
+
+  anvil:
+    slots: [12]
+    icon: anvil
+    material: "{anvil.icon}"
+    name: " <color:#B7C8DE>◆ <white>Anvil  "
+    lore:
+      - ""
+      - " <gray>The chains tighten and the weight drops  "
+      - ""
+      - " <dark_gray>Impact  <white>{anvil.impact} s    <dark_gray>Duration  <white>{anvil.duration} s  "
+      - " <color:#B7C8DE>▶ Preview  "
+
+  cell:
+    slots: [14]
+    icon: iron_bars
+    material: "{cell.icon}"
+    name: " <color:#75D4E7>◆ <white>Steel cage  "
+    lore:
+      - ""
+      - " <gray>Iron panels slide shut and the copper latch locks  "
+      - ""
+      - " <dark_gray>Impact  <white>{cell.impact} s    <dark_gray>Duration  <white>{cell.duration} s  "
+      - " <color:#75D4E7>▶ Preview  "
+
+  clock:
+    slots: [15]
+    icon: clock
+    material: "{clock.icon}"
+    name: " <color:#FFD36A>◆ <white>Final second  "
+    lore:
+      - ""
+      - " <gray>The hands accelerate toward the final strike  "
+      - ""
+      - " <dark_gray>Impact  <white>{clock.impact} s    <dark_gray>Duration  <white>{clock.duration} s  "
+      - " <color:#FFD36A>▶ Preview  "
+
+  papers:
+    slots: [16]
+    icon: writable_book
+    material: "{papers.icon}"
+    name: " <color:#E7C4FF>◆ <white>Paper storm  "
+    lore:
+      - ""
+      - " <gray>Pages swirl around the book  "
+      - ""
+      - " <dark_gray>Impact  <white>{papers.impact} s    <dark_gray>Duration  <white>{papers.duration} s  "
+      - " <color:#E7C4FF>▶ Preview  "
+
+  spiral:
+    slots: [29]
+    icon: prismarine_crystals
+    material: "{spiral.icon}"
+    name: " <color:#59E5C3>◆ <white>Double helix  "
+    lore:
+      - ""
+      - " <gray>Two ribbons coil around the player  "
+      - ""
+      - " <dark_gray>Impact  <white>{spiral.impact} s    <dark_gray>Duration  <white>{spiral.duration} s  "
+      - " <color:#59E5C3>▶ Preview  "
+
+  pulse:
+    slots: [30]
+    icon: redstone
+    material: "{pulse.icon}"
+    name: " <color:#FF7699>◆ <white>Pulse  "
+    lore:
+      - ""
+      - " <gray>Arcs of light ripple outward  "
+      - ""
+      - " <dark_gray>Impact  <white>{pulse.impact} s    <dark_gray>Duration  <white>{pulse.duration} s  "
+      - " <color:#FF7699>▶ Preview  "
+
+  orbit:
+    slots: [32]
+    icon: sunflower
+    material: "{orbit.icon}"
+    name: " <color:#FFC15D>◆ <white>Orbit  "
+    lore:
+      - ""
+      - " <gray>Golden spheres rotate on intersecting paths  "
+      - ""
+      - " <dark_gray>Impact  <white>{orbit.impact} s    <dark_gray>Duration  <white>{orbit.duration} s  "
+      - " <color:#FFC15D>▶ Preview  "
+
+  sparks:
+    slots: [33]
+    icon: blaze_powder
+    material: "{sparks.icon}"
+    name: " <color:#91CAFF>◆ <white>Prism  "
+    lore:
+      - ""
+      - " <gray>Sparks flash between the facets  "
+      - ""
+      - " <dark_gray>Impact  <white>{sparks.impact} s    <dark_gray>Duration  <white>{sparks.duration} s  "
+      - " <color:#91CAFF>▶ Preview  "
+
+config-version: 1

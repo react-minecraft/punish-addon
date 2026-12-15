@@ -1,20 +1,31 @@
-# ── React • Punish  /  Action profiles ─────────────────────
+# ── React  /  Punish   ·   Survival PvP ──────────────────────
 #
-#   /react punish preview meteor     visual preview only
-#   /react reload                    apply changes
+#   /react punish preview                       safe gallery
+#   /react punish kick Alex Reason               random scene
+#   /react punish kick meteor Alex Reason        explicit scene
+#   /react punish ban Alex Reason                random ban scene
+#   /react reload                                apply changes
 #
-# Timing and colors  →  animations/scenes.yml
-# Legacy   spiral · pulse · orbit · clock · papers · sparks
-# Display  cell · tnt · anvil · meteor
-# Original preset  →  animations/holyworld.yml
+#   animations/scenes.yml      movement, rings, sounds, speed and duration
+#   animations/gallery.yml     icons, slots and scene descriptions
+#   animations/holyworld.yml   legacy effect settings
 #
-# With true, choose the scene in the command. With false, use selected.
-# Placeholders  {player.name}  {player.uuid}  {reason}
+#   Kicks and bans drop the entire inventory by default.
+#   Set stack-drop.types to [] to keep all items.
 
 settings:
-
-  # The command: /react punish <type> [animation] <players> <reason>
   command: punish
+
+  # Presentation of [kick] in plugins/React/punishments.yml.
+  # The core owns the threshold and disconnect. It executes the kick once.
+  rule-kick:
+    enabled: true
+    scene: random             # random or an ID from scenes.yml
+    inventory: drop           # drop = real items, visual = copies, off = none
+
+  # Previews do not affect the rotation used for sanctions.
+  preview-random:
+    avoid-last: 2
 
   # ── Loot  /  one slot per POP ─────────────────────────────
   # All inventory slots, including armor and offhand. Each stack flies separately.
@@ -27,38 +38,61 @@ settings:
     upward-speed: 0.23         # 0–0.8. Initial upward speed
     volume: 0.75               # 0–1. POP volume, 0 mutes it
 
-# execute-at: impact runs actions on contact, end runs them after the scene.
-# The original holyworld preset always finishes before running actions.
-types:
+# ── Scene rotation ─────────────────────────────────────────────
+# weights are relative. At equal availability, 30 is three times as likely as 10.
+# Zero removes a scene from the pool. avoid-last excludes the last N choices per type.
+# A single eligible scene always runs.
+# selected: random uses weights. Set a scene ID instead for a fixed effect.
+# need-to-select-in-command: true requires a scene ID or random before the name.
+# execute-at: impact acts at impact. end waits until the last frame.
+# Action placeholders   {player.name}   {player.uuid}   {reason}   {scene}
 
+types:
   kick:
     execute-at: impact
-
     animation:
-      need-to-select-in-command: true
-      selected: holyworld
-
+      need-to-select-in-command: false
+      selected: random
+      random:
+        avoid-last: 2
+        weights:
+          meteor: 30
+          anvil: 24
+          tnt: 20
+          cell: 16
+          pulse: 6
+          sparks: 4
     actions:
       - '[console] kick {player.name} {reason}'
 
   ban:
     execute-at: impact
-
     animation:
       need-to-select-in-command: false
-      # Meteor runs the command on impact. Enable the option above for manual selection.
-      selected: meteor
-
+      selected: random
+      random:
+        avoid-last: 2
+        weights:
+          cell: 35
+          meteor: 35
+          tnt: 20
+          anvil: 10
     actions:
       - '[console] ban {player.name} {reason}'
 
+  # The mute command requires a moderation plugin.
   mute:
     execute-at: end
-
     animation:
-      need-to-select-in-command: true
-      selected: holyworld
-
+      need-to-select-in-command: false
+      selected: random
+      random:
+        avoid-last: 1
+        weights:
+          papers: 40
+          clock: 30
+          spiral: 15
+          orbit: 15
     actions:
       - '[console] mute {player.name} {reason}'
 

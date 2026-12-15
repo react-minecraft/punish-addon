@@ -1,20 +1,31 @@
-# ── React • Punish  /  Профили действий ─────────────────────
+# ── React  /  Punish   ·   Гриф и анархия ──────────────────────
 #
-#   /react punish preview meteor     показ без санкции
-#   /react reload                    применить настройки
+#   /react punish preview                       галерея без наказания
+#   /react punish kick Alex Причина              случайная сцена
+#   /react punish kick meteor Alex Причина       выбранная сцена
+#   /react punish ban Alex Причина               случайная сцена бана
+#   /react reload                               применить настройки
 #
-# Сцены и цвета  →  animations/scenes.yml
-# Legacy   spiral · pulse · orbit · clock · papers · sparks
-# Display  cell · tnt · anvil · meteor
-# Прежний профиль  →  animations/holyworld.yml
+#   animations/scenes.yml      движения, кольца, звук, скорость и длительность
+#   animations/gallery.yml     иконки, слоты и описание сцен
+#   animations/holyworld.yml   настройки старого эффекта
 #
-# При true сцену выбирают в команде, при false используется selected.
-# Подстановки  {player.name}  {player.uuid}  {reason}
+#   Внимание! При кике и бане весь инвентарь выпадает на землю.
+#   Для игры без потери предметов задайте stack-drop.types: [].
 
 settings:
-
-  # Команда: /react punish <тип> [анимация] <игроки> <причина>
   command: punish
+
+  # Оформление действия [kick] в plugins/React/punishments.yml.
+  # Порог и команду отключения задаёт ядро. Повторного кика здесь нет.
+  rule-kick:
+    enabled: true
+    scene: random             # random или ID из scenes.yml
+    inventory: drop           # drop — реальные вещи, visual — копии, off — без предметов
+
+  # Демонстрации не влияют на очередь боевых сцен.
+  preview-random:
+    avoid-last: 2
 
   # ── Добыча  /  один слот за один POP ──────────────────────
   # Выпадает весь инвентарь, включая броню и вторую руку. Каждый стак летит отдельно.
@@ -27,38 +38,61 @@ settings:
     upward-speed: 0.23         # 0–0.8. Скорость выброса вверх
     volume: 0.75               # 0–1. Громкость POP, 0 выключает звук
 
-# execute-at: impact — действие в момент удара, end — после финала сцены.
-# Старый профиль holyworld всегда завершает анимацию перед действием.
-types:
+# ── Подборки ──────────────────────────────────────────────────
+# weights — относительные веса. 30 означает втрое чаще, чем 10, при равной доступности.
+# 0 выключает сцену в подборке. avoid-last исключает последние N сцен этого типа.
+# При одном доступном варианте он всегда срабатывает.
+# selected: random — выбор по весам. Для постоянной сцены укажите её ID.
+# need-to-select-in-command: true требует ID или слово random перед ником.
+# execute-at: impact — действие при ударе, end — после финала.
+# Подстановки в действиях   {player.name}   {player.uuid}   {reason}   {scene}
 
+types:
   kick:
     execute-at: impact
-
     animation:
-      need-to-select-in-command: true
-      selected: holyworld
-
+      need-to-select-in-command: false
+      selected: random
+      random:
+        avoid-last: 2
+        weights:
+          meteor: 30
+          anvil: 24
+          tnt: 20
+          cell: 16
+          pulse: 6
+          sparks: 4
     actions:
       - '[console] kick {player.name} {reason}'
 
   ban:
     execute-at: impact
-
     animation:
       need-to-select-in-command: false
-      # Метеорит запускает команду при касании земли. Для ручного выбора включите параметр выше.
-      selected: meteor
-
+      selected: random
+      random:
+        avoid-last: 2
+        weights:
+          cell: 35
+          meteor: 35
+          tnt: 20
+          anvil: 10
     actions:
       - '[console] ban {player.name} {reason}'
 
+  # Команду mute предоставляет ваш плагин модерации.
   mute:
     execute-at: end
-
     animation:
-      need-to-select-in-command: true
-      selected: holyworld
-
+      need-to-select-in-command: false
+      selected: random
+      random:
+        avoid-last: 1
+        weights:
+          papers: 40
+          clock: 30
+          spiral: 15
+          orbit: 15
     actions:
       - '[console] mute {player.name} {reason}'
 

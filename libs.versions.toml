@@ -8,7 +8,7 @@ fabric-api = "0.161.0+26.2"
 fabric-loader = "0.19.3"
 sponge-api = "17.0.0"
 
-react = "df00c45"
+react = "34411ee"
 actions = "2.2.2"
 schedula = "2.0.1"
 
@@ -35,6 +35,7 @@ fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-l
 sponge-api = { module = "org.spongepowered:spongeapi", version.ref = "sponge-api" }
 
 react-api = { module = "com.github.react-minecraft.plugin:react-api", version.ref = "react" }
+menu-api = { module = "com.github.react-minecraft:menu-addon", version = "1.2.3" }
 react-common = { module = "com.github.react-minecraft.plugin:react-common", version.ref = "react" }
 actions = { module = "com.github.g4vrk:FunctionalActions", version.ref = "actions" }
 schedula-common = { module = "com.github.g4vrk.Schedula:common", version.ref = "schedula" }

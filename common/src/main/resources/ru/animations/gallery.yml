@@ -1,0 +1,167 @@
+# ── React  /  Галерея Punish ──────────────────────────────────
+# Открыть   /react punish preview        Право   react.punish.preview
+#
+# Меняйте icon, slots, name и lore. Параметры времени берутся из scenes.yml.
+# Заглушка {meteor.icon} скрывает выключенный эффект. ID кнопок не меняйте.
+
+title: "<dark_gray>React · Просмотр анимаций"
+size: 54
+
+feedback:
+  heading: "<gray>Выберите сцену для просмотра"
+  busy: "<gray>Дождитесь завершения текущей сцены."
+  empty: "<gray>В этой подборке нет доступных сцен."
+  playing: "<#70E8CF>▶ <white>{scene}  <dark_gray>·  <gray>{duration} с"
+
+items:
+
+  frame:
+    slots: ["0-3", "5-8", 18, 26, 36, 44, "45-47", "51-53"]
+    material: gray_stained_glass_pane
+    name: " "
+
+  guide:
+    slots: [4]
+    material: book
+    name: " <color:#70E8CF>◆ <white>Предпросмотр  "
+    lore:
+      - ""
+      - " <white>{count} <gray>доступных сцен  "
+      - " <gray>Выберите эффект, чтобы примерить его на себя.  "
+      - " <gray>Без наказания и потери предметов.  "
+
+  random:
+    slots: [22]
+    material: ender_eye
+    name: " <color:#70E8CF>✦ <white>Случайная сцена  "
+    lore:
+      - ""
+      - " <gray>Отдельная очередь для демонстраций.  "
+      - " <color:#70E8CF>▶ Запустить  "
+
+  close:
+    slots: [49]
+    material: barrier
+    name: " <color:#FF8B86>✕ <white>Закрыть  "
+
+  meteor:
+    slots: [10]
+    icon: magma_block
+    material: "{meteor.icon}"
+    name: " <color:#FF784E>◆ <white>Метеорит  "
+    lore:
+      - ""
+      - " <gray>Два встречных кольца и огненная ударная волна  "
+      - ""
+      - " <dark_gray>Удар  <white>{meteor.impact} с    <dark_gray>Вся сцена  <white>{meteor.duration} с  "
+      - " <color:#FF784E>▶ Посмотреть  "
+
+  tnt:
+    slots: [11]
+    icon: tnt
+    material: "{tnt.icon}"
+    name: " <color:#FF645C>◆ <white>Цепная реакция  "
+    lore:
+      - ""
+      - " <gray>Заряды сходятся к центру и разлетаются на осколки  "
+      - ""
+      - " <dark_gray>Удар  <white>{tnt.impact} с    <dark_gray>Вся сцена  <white>{tnt.duration} с  "
+      - " <color:#FF645C>▶ Посмотреть  "
+
+  anvil:
+    slots: [12]
+    icon: anvil
+    material: "{anvil.icon}"
+    name: " <color:#B7C8DE>◆ <white>Наковальня  "
+    lore:
+      - ""
+      - " <gray>Цепи натягиваются, затем груз срывается вниз  "
+      - ""
+      - " <dark_gray>Удар  <white>{anvil.impact} с    <dark_gray>Вся сцена  <white>{anvil.duration} с  "
+      - " <color:#B7C8DE>▶ Посмотреть  "
+
+  cell:
+    slots: [14]
+    icon: iron_bars
+    material: "{cell.icon}"
+    name: " <color:#75D4E7>◆ <white>Стальная клетка  "
+    lore:
+      - ""
+      - " <gray>Створки смыкаются, медный замок защёлкивается  "
+      - ""
+      - " <dark_gray>Удар  <white>{cell.impact} с    <dark_gray>Вся сцена  <white>{cell.duration} с  "
+      - " <color:#75D4E7>▶ Посмотреть  "
+
+  clock:
+    slots: [15]
+    icon: clock
+    material: "{clock.icon}"
+    name: " <color:#FFD36A>◆ <white>Последняя секунда  "
+    lore:
+      - ""
+      - " <gray>Стрелки ускоряются перед финальным ударом  "
+      - ""
+      - " <dark_gray>Удар  <white>{clock.impact} с    <dark_gray>Вся сцена  <white>{clock.duration} с  "
+      - " <color:#FFD36A>▶ Посмотреть  "
+
+  papers:
+    slots: [16]
+    icon: writable_book
+    material: "{papers.icon}"
+    name: " <color:#E7C4FF>◆ <white>Бумажный вихрь  "
+    lore:
+      - ""
+      - " <gray>Страницы взлетают вокруг раскрытой книги  "
+      - ""
+      - " <dark_gray>Удар  <white>{papers.impact} с    <dark_gray>Вся сцена  <white>{papers.duration} с  "
+      - " <color:#E7C4FF>▶ Посмотреть  "
+
+  spiral:
+    slots: [29]
+    icon: prismarine_crystals
+    material: "{spiral.icon}"
+    name: " <color:#59E5C3>◆ <white>Двойная спираль  "
+    lore:
+      - ""
+      - " <gray>Две световые ленты обвивают игрока  "
+      - ""
+      - " <dark_gray>Удар  <white>{spiral.impact} с    <dark_gray>Вся сцена  <white>{spiral.duration} с  "
+      - " <color:#59E5C3>▶ Посмотреть  "
+
+  pulse:
+    slots: [30]
+    icon: redstone
+    material: "{pulse.icon}"
+    name: " <color:#FF7699>◆ <white>Импульс  "
+    lore:
+      - ""
+      - " <gray>Световые дуги расходятся от центра  "
+      - ""
+      - " <dark_gray>Удар  <white>{pulse.impact} с    <dark_gray>Вся сцена  <white>{pulse.duration} с  "
+      - " <color:#FF7699>▶ Посмотреть  "
+
+  orbit:
+    slots: [32]
+    icon: sunflower
+    material: "{orbit.icon}"
+    name: " <color:#FFC15D>◆ <white>Орбита  "
+    lore:
+      - ""
+      - " <gray>Золотые сферы вращаются в разных плоскостях  "
+      - ""
+      - " <dark_gray>Удар  <white>{orbit.impact} с    <dark_gray>Вся сцена  <white>{orbit.duration} с  "
+      - " <color:#FFC15D>▶ Посмотреть  "
+
+  sparks:
+    slots: [33]
+    icon: blaze_powder
+    material: "{sparks.icon}"
+    name: " <color:#91CAFF>◆ <white>Призма  "
+    lore:
+      - ""
+      - " <gray>Вспышки преломляются между гранями  "
+      - ""
+      - " <dark_gray>Удар  <white>{sparks.impact} с    <dark_gray>Вся сцена  <white>{sparks.duration} с  "
+      - " <color:#91CAFF>▶ Посмотреть  "
+
+config-version: 1

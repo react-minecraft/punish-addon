@@ -48,13 +48,19 @@ public final class SceneSequence extends TimedTickingSequence {
             final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> completion
     ) {
 
-        return () -> play(player, target -> completion.accept(target, List.of()), null, ScenePlayback.NONE);
+        return () -> play(player, target -> completion.accept(target, List.of()), null, ScenePlayback.NONE, null);
 
     }
 
     public @NotNull String id() {
 
         return this.spec.id();
+
+    }
+
+    public int impact() {
+
+        return this.spec.impact();
 
     }
 
@@ -73,7 +79,9 @@ public final class SceneSequence extends TimedTickingSequence {
 
         play(player, target -> {
 
-        }, null, drop(player, profile, true));
+        }, null, drop(player, profile, true), () -> {
+
+        });
 
     }
 
@@ -94,7 +102,25 @@ public final class SceneSequence extends TimedTickingSequence {
             final @Nullable DropProfile profile
     ) {
 
-        play(player, completion, tails, drop(player, profile, false));
+        play(player, completion, tails, drop(player, profile, false), null);
+
+    }
+
+    /**
+     * The core owns this kick. Closing or retiring the scene must release its callback,
+     * without resuming the presentation on a different connection.
+     */
+    public void presentKick(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Runnable finish,
+            final @Nullable SceneTailRegistry tails,
+            final @Nullable DropProfile profile,
+            final boolean visualOnly
+    ) {
+
+        play(player, target -> {
+
+        }, tails, drop(player, profile, visualOnly), finish);
 
     }
 
@@ -114,16 +140,26 @@ public final class SceneSequence extends TimedTickingSequence {
             final @NotNull PlatformPlayer player,
             final @NotNull Consumer<PlatformPlayer> completion,
             final @Nullable SceneTailRegistry tails,
-            final @NotNull ScenePlayback effect
+            final @NotNull ScenePlayback effect,
+            final @Nullable Runnable onClose
     ) {
 
         final ScenePlayback playback = this.renderer.scene(player, this.spec);
-        final PendingActionManager.Action action = this.pending.track(player, completion);
+        final PendingActionManager.Action action = this.pending.track(player, completion, onClose == null);
         final AtomicBoolean transferred = new AtomicBoolean();
         action.onClose(() -> {
-            effect.close();
-            if (!transferred.get()) {
-                playback.close();
+            try {
+                effect.close();
+            } finally {
+                try {
+                    if (!transferred.get()) {
+                        playback.close();
+                    }
+                } finally {
+                    if (onClose != null) {
+                        onClose.run();
+                    }
+                }
             }
         });
         scheduleVisualSequence(

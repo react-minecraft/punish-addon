@@ -35,9 +35,41 @@ public final class PendingActionManager {
 
     }
 
-    public synchronized @NotNull Action track(
+    public synchronized boolean hasPending() {
+
+        return !this.pending.isEmpty();
+
+    }
+
+    public synchronized boolean busy(
+            final @NotNull UUID player
+    ) {
+
+        final List<Action> actions = this.pending.get(player);
+        if (actions != null) {
+            for (final Action action : actions) {
+                if (action.active()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+
+    }
+
+    public @NotNull Action track(
             final @NotNull PlatformPlayer player,
             final @NotNull Consumer<PlatformPlayer> completion
+    ) {
+
+        return track(player, completion, true);
+
+    }
+
+    public synchronized @NotNull Action track(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Consumer<PlatformPlayer> completion,
+            final boolean resume
     ) {
 
         if (this.closed) {
@@ -47,7 +79,8 @@ public final class PendingActionManager {
         final Action action = new Action(
                 playerId,
                 player,
-                Objects.requireNonNull(completion, "completion")
+                Objects.requireNonNull(completion, "completion"),
+                resume
         );
         this.pending.computeIfAbsent(playerId, ignored -> new ArrayList<>()).add(action);
         return action;
@@ -80,21 +113,19 @@ public final class PendingActionManager {
                 final Map.Entry<UUID, List<Action>> entry = mapIterator.next();
                 final PlatformPlayer online = onlineById.get(entry.getKey());
                 final List<Action> actions = entry.getValue();
-                if (online == null) {
-                    actions.forEach(Action::defer);
-                    continue;
-                }
                 final Iterator<Action> listIterator = actions.iterator();
                 while (listIterator.hasNext()) {
                     final Action action = listIterator.next();
                     if (action.state == State.ACTIVE
-                            && (!action.owner.online() || action.owner.entityId() != online.entityId())) {
+                            && (online == null || !action.owner.online() || action.owner.entityId() != online.entityId())) {
                         action.defer();
                     }
-                    if (action.state == State.DEFERRED) {
+                    if (action.state == State.DEFERRED && (!action.resume || online != null)) {
                         action.markCompleted();
                         listIterator.remove();
-                        toResume.add(Map.entry(online, action));
+                        if (action.resume) {
+                            toResume.add(Map.entry(online, action));
+                        }
                     }
                 }
                 if (actions.isEmpty()) {
@@ -155,6 +186,7 @@ public final class PendingActionManager {
         private final UUID player;
         private final PlatformPlayer owner;
         private final Consumer<PlatformPlayer> completion;
+        private final boolean resume;
         private @Nullable Task task;
         private @Nullable Runnable cleanup;
         private volatile State state = State.ACTIVE;
@@ -162,9 +194,11 @@ public final class PendingActionManager {
         private Action(
                 final @NotNull UUID player,
                 final @NotNull PlatformPlayer owner,
-                final @NotNull Consumer<PlatformPlayer> completion
+                final @NotNull Consumer<PlatformPlayer> completion,
+                final boolean resume
         ) {
 
+            this.resume = resume;
             this.player = player;
             this.owner = owner;
             this.completion = completion;

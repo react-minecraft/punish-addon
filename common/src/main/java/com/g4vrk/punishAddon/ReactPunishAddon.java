@@ -6,10 +6,16 @@ import com.g4vrk.punishAddon.action.PunishmentActionRunner;
 import com.g4vrk.punishAddon.command.PunishCommand;
 import com.g4vrk.punishAddon.config.AnimationConfig;
 import com.g4vrk.punishAddon.config.PunishType;
+import com.g4vrk.punishAddon.integration.kick.KickListener;
+import com.g4vrk.punishAddon.integration.kick.RuleKick;
+import com.g4vrk.punishAddon.preview.GalleryTemplate;
+import com.g4vrk.punishAddon.preview.PreviewService;
 import com.g4vrk.punishAddon.scene.SceneSequence;
 import com.g4vrk.punishAddon.scene.SceneSpec;
 import com.g4vrk.punishAddon.scene.drop.DropProfile;
 import com.g4vrk.punishAddon.scene.finish.SceneTailRegistry;
+import com.g4vrk.punishAddon.selection.RotationCatalog;
+import com.g4vrk.punishAddon.selection.SceneRotation;
 import com.g4vrk.punishAddon.sequence.PendingActionManager;
 import com.g4vrk.punishAddon.sequence.Sequence;
 import com.g4vrk.punishAddon.sequence.builtin.BuiltInSequenceBootstrap;
@@ -38,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 /**
  * Punishes players with a command and plays an animation over them first.
@@ -66,6 +73,8 @@ public final class ReactPunishAddon extends JavaAddon {
     private PunishmentActionRunner actionRunner;
     private static final List<String> SCENES = List.of("spiral", "pulse", "orbit", "clock", "papers", "sparks", "cell", "tnt", "anvil", "meteor");
     private Task reconnectMonitor;
+    private PreviewService previews;
+    private volatile LoadedSettings active;
 
     private volatile boolean disabled;
 
@@ -77,12 +86,18 @@ public final class ReactPunishAddon extends JavaAddon {
         this.actionRunner = new PunishmentActionRunner(environment().scheduler(), logger(), this.pending);
 
         final LoadedSettings initial = load();
+        this.previews = new PreviewService(environment(), this.pending);
         this.reconnectMonitor = environment().scheduler().schedule(
-                () -> this.pending.pollOnline(environment().platform().onlinePlayers()),
+                () -> {
+                    if (this.pending.hasPending()) {
+                        this.pending.pollOnline(environment().platform().onlinePlayers());
+                    }
+                },
                 TickSchedule.repeating(20, 20)
         );
         environment().listeners().register(this);
         registerCommand(initial);
+        registerRuleKicks();
         logger().info("Punish types: {}, command /react {}", initial.types().keySet(), initial.label());
 
     }
@@ -92,6 +107,10 @@ public final class ReactPunishAddon extends JavaAddon {
 
         synchronized (this.lifecycleLock) {
             this.disabled = true;
+            this.active = null;
+            if (this.previews != null) {
+                this.previews.close();
+            }
             if (this.pending != null) {
                 this.pending.clear();
             }
@@ -131,8 +150,15 @@ public final class ReactPunishAddon extends JavaAddon {
                     if (this.disabled) {
                         return;
                     }
-                    environment().commands().unregister(PunishCommand.ROOT);
-                    registerCommand(reloaded);
+                    final LoadedSettings previous = this.active;
+                    try {
+                        environment().commands().unregister(PunishCommand.ROOT);
+                        registerCommand(reloaded);
+                    } catch (final RuntimeException failure) {
+                        logger().error("Could not apply the new scene catalog, restoring the last valid one", failure);
+                        environment().commands().unregister(PunishCommand.ROOT);
+                        registerCommand(previous);
+                    }
                 }
             }, TickSchedule.instant());
         }
@@ -147,20 +173,56 @@ public final class ReactPunishAddon extends JavaAddon {
                 current.label(), current.types(), (player, context) -> punish(player, context, current)
         ).register(environment().commands());
         if (!current.types().containsKey("preview")) {
-            for (final SceneSequence scene : current.scenes().values()) {
-                environment().commands().register(PunishCommand.ROOT, environment().commands().command(PunishCommand.ROOT)
-                        .literal(current.label())
-                        .literal("preview")
-                        .literal(scene.id())
-                        .permission("react.punish.preview")
-                        .handler(context -> {
-                            final PlatformPlayer player = context.sender().asPlayer();
-                            if (player != null) {
-                                scene.preview(player, current.drop().preview() ? current.drop() : null);
-                            }
-                        }));
-            }
+            this.previews.register(current.label(), current.scenes(), current.rotations(), current.drop(), current.gallery());
+        } else {
+            this.previews.close();
         }
+        this.active = current;
+
+    }
+
+    private void registerRuleKicks() {
+
+        try {
+            Class.forName("com.g4vrk.react.api.event.punish.KickAnimationEvent", false, getClass().getClassLoader());
+        } catch (final ClassNotFoundException olderCore) {
+            logger().info("This core does not support animated rule kicks. Manual punishments are available.");
+            return;
+        }
+        environment().listeners().register(new KickListener(this::canAnimateKick, this::animateKick));
+
+    }
+
+    private boolean canAnimateKick() {
+
+        final LoadedSettings settings = this.active;
+        return settings != null && settings.ruleKick().enabled() && settings.types().containsKey("kick");
+
+    }
+
+    private void animateKick(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Runnable finish
+    ) {
+
+        final LoadedSettings settings = this.active;
+        if (settings == null || !settings.ruleKick().enabled() || this.pending.busy(player.uniqueId())) {
+            finish.run();
+            return;
+        }
+        final PunishType kick = settings.types().get("kick");
+        final String id = settings.rotations().select("kick", settings.ruleKick().scene());
+        final SceneSequence scene = id == null ? null : settings.scenes().get(id);
+        if (scene == null || kick == null) {
+            finish.run();
+            return;
+        }
+        final RuleKick.InventoryMode inventory = settings.ruleKick().inventory();
+        final boolean visual = inventory == RuleKick.InventoryMode.VISUAL;
+        final boolean enabled = visual || inventory == RuleKick.InventoryMode.DROP && settings.drop().types().contains("kick");
+        scene.presentKick(
+                player, finish, kick.executeAtImpact() ? this.tails : null, enabled ? settings.drop() : null, visual
+        );
 
     }
 
@@ -170,28 +232,32 @@ public final class ReactPunishAddon extends JavaAddon {
             final @NotNull LoadedSettings current
     ) {
 
-        final Sequence<PlatformPlayer> sequence = context.punishType().sequence(context.animation());
+        final String selected = current.rotations().select(context.type(), context.animation());
+        final Sequence<PlatformPlayer> sequence = selected == null ? null : context.punishType().sequence(selected);
         if (sequence == null) {
             logger().warn("Animation '{}' is unavailable, punishing {} without it", context.animation(), player.name());
             execute(player, context, List.of());
             return;
         }
+        final PunishContext resolved = new PunishContext(
+                context.type(), selected, context.reason(), context.punishType()
+        );
         final DropProfile drop = current.drop().types().contains(context.type()) ? current.drop() : null;
         if (sequence instanceof SceneSequence scene) {
             scene.punish(
-                    player, target -> execute(target, context, List.of()),
+                    player, target -> execute(target, resolved, List.of()),
                     context.punishType().executeAtImpact() ? this.tails : null, drop
             );
             return;
         }
         if (drop != null && sequence instanceof VisualSequence visual) {
             visual.newSession(
-                    player, (target, before) -> execute(target, context, before),
+                    player, (target, before) -> execute(target, resolved, before),
                     current.renderer().stackDrop(player, drop, Math.toIntExact(visual.duration()), false, 1F)
             ).start();
             return;
         }
-        sequence.newSession(player, (target, before) -> execute(target, context, before)).start();
+        sequence.newSession(player, (target, before) -> execute(target, resolved, before)).start();
 
     }
 
@@ -203,6 +269,7 @@ public final class ReactPunishAddon extends JavaAddon {
 
         final Map<String, String> placeholders = Map.of(
                 "{player.name}", player.name(),
+                "{scene}", context.animation(),
                 "{player.uuid}", player.uniqueId().toString(),
                 "{context.input-after-type}", context.reason(),
                 "{reason}", context.reason()
@@ -315,11 +382,21 @@ public final class ReactPunishAddon extends JavaAddon {
         } catch (final SerializationException exception) {
             throw new IllegalStateException("Could not read the punishment types", exception);
         }
+        final Set<String> known = Set.copyOf(SCENES);
+        final RotationCatalog rotations = new RotationCatalog(main, scenes.keySet(), known);
+        for (final String type : types.keySet()) {
+            if (!rotations.available(type)) {
+                logger().warn("No enabled scenes in the random pool for '{}'. Its actions still run.", type);
+            }
+        }
+        final RuleKick ruleKick = RuleKick.read(settingsNode.node("rule-kick"));
+        if (!known.contains(ruleKick.scene()) && !SceneRotation.RANDOM.equals(ruleKick.scene())) {
+            throw new IllegalArgumentException("Unknown settings.rule-kick.scene: " + ruleKick.scene());
+        }
         return new LoadedSettings(
-                label, types, Map.copyOf(scenes), DropProfile.read(settingsNode.node("stack-drop")), renderer
+                label, types, Collections.unmodifiableMap(scenes), DropProfile.read(settingsNode.node("stack-drop")), renderer,
+                rotations, ruleKick, GalleryTemplate.load(environment(), getClass().getClassLoader(), language(), known, scenes)
         );
-
-
     }
 
     private @NotNull Map<String, PunishType> loadTypes(
@@ -337,7 +414,8 @@ public final class ReactPunishAddon extends JavaAddon {
                     animation.node("need-to-select-in-command").getBoolean(false),
                     animation.node("selected").getString(BuiltInSequenceBootstrap.HOLYWORLD)
             );
-            if (!animationConfig.needToSelectInCommand() && !animations.containsKey(animationConfig.selected())) {
+            if (!animationConfig.needToSelectInCommand() && !SceneRotation.RANDOM.equals(animationConfig.selected())
+                    && !animations.containsKey(animationConfig.selected())) {
                 logger().warn("Type '{}' selects the unknown animation '{}'", id, animationConfig.selected());
             }
             final List<String> lines = type.node("actions").getList(String.class, List.of());
@@ -366,12 +444,18 @@ public final class ReactPunishAddon extends JavaAddon {
 
     }
 
+    private @NotNull String language() {
+
+        return "ru".equalsIgnoreCase(environment().platform().language()) ? "ru" : "en";
+
+    }
+
     private @NotNull CommentedConfigurationNode read(
             final @NotNull String name,
             final @NotNull ConfigMigrationChain migrations
     ) {
 
-        final String language = "en".equalsIgnoreCase(System.getProperty("user.language")) ? "en" : "ru";
+        final String language = language();
         try {
             return environment().configs().file(name, ConfigurationNode.class)
                     .defaults(getClass().getClassLoader(), language + "/" + name)
@@ -390,7 +474,10 @@ public final class ReactPunishAddon extends JavaAddon {
             @NotNull Map<String, PunishType> types,
             @NotNull Map<String, SceneSequence> scenes,
             @NotNull DropProfile drop,
-            @NotNull HolyWorldRenderer renderer
+            @NotNull HolyWorldRenderer renderer,
+            @NotNull RotationCatalog rotations,
+            @NotNull RuleKick ruleKick,
+            @NotNull GalleryTemplate gallery
     ) {
 
     }

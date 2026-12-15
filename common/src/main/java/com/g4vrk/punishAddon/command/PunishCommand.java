@@ -2,6 +2,7 @@ package com.g4vrk.punishAddon.command;
 
 import com.g4vrk.punishAddon.PunishContext;
 import com.g4vrk.punishAddon.config.PunishType;
+import com.g4vrk.punishAddon.selection.SceneRotation;
 import com.g4vrk.react.api.extension.command.CommandRegistrar;
 import com.g4vrk.react.api.platform.sender.PlatformSender;
 import com.g4vrk.react.api.platform.player.PlatformPlayer;
@@ -58,20 +59,40 @@ public final class PunishCommand {
                     .literal(type)
                     .permission(TYPE_PERMISSION + type);
 
-            if (!settings.animation().needToSelectInCommand()) {
+            if (settings.animation().needToSelectInCommand()) {
+                registerScenes(commands, root, type, settings);
+            } else {
                 commands.register(ROOT, withTarget(commands, root, type, settings.animation().selected(), settings));
-                continue;
+                if (SceneRotation.RANDOM.equals(settings.animation().selected())) {
+                    registerScenes(commands, root, type, settings);
+                } else if (!this.types.containsKey("scene")) {
+                    final var explicit = commands.command(ROOT).literal(this.label).literal("scene")
+                            .literal(type).permission(TYPE_PERMISSION + type);
+                    registerScenes(commands, explicit, type, settings);
+                }
             }
-
-            if (settings.animations().isEmpty()) {
-                commands.register(ROOT, withTarget(commands, root.literal(settings.animation().selected()), type, settings.animation().selected(), settings));
-                continue;
-            }
-
-            for (final String animation : settings.animations().keySet()) {
-                commands.register(ROOT, withTarget(commands, root.literal(animation), type, animation, settings));
+            if (!this.types.containsKey("auto")) {
+                final var automatic = commands.command(ROOT).literal(this.label).literal("auto")
+                        .literal(type).permission(TYPE_PERMISSION + type);
+                commands.register(ROOT, withTarget(commands, automatic, type, SceneRotation.RANDOM, settings));
             }
         }
+
+    }
+
+    private void registerScenes(
+            final @NotNull CommandRegistrar commands,
+            final Command.@NotNull Builder<PlatformSender> root,
+            final @NotNull String type,
+            final @NotNull PunishType settings
+    ) {
+
+        for (final String animation : settings.animations().keySet()) {
+            commands.register(ROOT, withTarget(commands, root.literal(animation), type, animation, settings));
+        }
+        commands.register(ROOT, withTarget(
+                commands, root.literal(SceneRotation.RANDOM), type, SceneRotation.RANDOM, settings
+        ));
 
     }
 
