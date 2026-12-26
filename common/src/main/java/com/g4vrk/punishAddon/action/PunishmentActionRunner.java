@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.Iterator;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /**
@@ -54,6 +55,20 @@ public final class PunishmentActionRunner {
             final @NotNull Iterable<? extends ExecutableAction<? super Audience>> before,
             final @NotNull Iterable<? extends ExecutableAction<? super Audience>> punishment,
             final @NotNull UnaryOperator<String> placeholders
+    ) {
+
+        runForSession(player, before, punishment, ignored -> placeholders);
+
+    }
+
+    /**
+     * Rebinds player placeholders when an unfinished punishment resumes on a new login.
+     */
+    public void runForSession(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Iterable<? extends ExecutableAction<? super Audience>> before,
+            final @NotNull Iterable<? extends ExecutableAction<? super Audience>> punishment,
+            final @NotNull Function<PlatformPlayer, UnaryOperator<String>> placeholders
     ) {
 
         new TrackedRun(before.iterator(), punishment.iterator(), placeholders).resume(player);
@@ -126,7 +141,7 @@ public final class PunishmentActionRunner {
 
         private final Iterator<? extends ExecutableAction<? super Audience>> before;
         private final Iterator<? extends ExecutableAction<? super Audience>> punishment;
-        private final UnaryOperator<String> placeholders;
+        private final Function<PlatformPlayer, UnaryOperator<String>> placeholders;
         private @Nullable ExecutableAction<? super Audience> current;
         private boolean beforeStage = true;
         private @Nullable PendingActionManager.Action pendingAction;
@@ -134,7 +149,7 @@ public final class PunishmentActionRunner {
         private TrackedRun(
                 final @NotNull Iterator<? extends ExecutableAction<? super Audience>> before,
                 final @NotNull Iterator<? extends ExecutableAction<? super Audience>> punishment,
-                final @NotNull UnaryOperator<String> placeholders
+                final @NotNull Function<PlatformPlayer, UnaryOperator<String>> placeholders
         ) {
 
             this.before = before;
@@ -147,19 +162,19 @@ public final class PunishmentActionRunner {
                 final @NotNull PlatformPlayer player
         ) {
 
-            final PendingActionManager.Action action = pending.track(player, this::resume);
-            this.pendingAction = action;
             if (!loadNextAction()) {
-                action.discard();
                 return;
             }
+            final UnaryOperator<String> replacements = this.placeholders.apply(player);
             final boolean requiresGlobal = this.current.action() instanceof UncontextualAction;
+            final PendingActionManager.Action action = pending.track(player, this::resume, true, requiresGlobal);
+            this.pendingAction = action;
             if (!requiresGlobal && !player.online()) {
                 action.defer();
                 return;
             }
             try {
-                final Runnable continuation = () -> advance(player, action, requiresGlobal);
+                final Runnable continuation = () -> advance(player, action, requiresGlobal, replacements);
                 final Task task = requiresGlobal
                         ? scheduler.schedule(continuation, NEXT_TICK)
                         : scheduler.scheduleEntity(player, continuation, NEXT_TICK);
@@ -174,7 +189,8 @@ public final class PunishmentActionRunner {
         private synchronized void advance(
                 final @NotNull PlatformPlayer player,
                 final @NotNull PendingActionManager.Action action,
-                final boolean global
+                final boolean global,
+                final @NotNull UnaryOperator<String> replacements
         ) {
 
             while (this.pendingAction == action && action.active()) {
@@ -188,7 +204,10 @@ public final class PunishmentActionRunner {
                     return;
                 }
                 if (requiresGlobal != global) {
-                    final Runnable continuation = () -> advance(player, action, requiresGlobal);
+                    if (!action.route(requiresGlobal)) {
+                        return;
+                    }
+                    final Runnable continuation = () -> advance(player, action, requiresGlobal, replacements);
                     try {
                         final Task task = requiresGlobal
                                 ? scheduler.schedule(continuation, NEXT_TICK)
@@ -201,7 +220,7 @@ public final class PunishmentActionRunner {
                     return;
                 }
                 try {
-                    this.current.execute(player, this.beforeStage ? UNCHANGED : this.placeholders);
+                    this.current.execute(player, this.beforeStage ? UNCHANGED : replacements);
                 } catch (final RuntimeException failure) {
                     logger.error("Could not run a punishment action", failure);
                 }

@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /**
  * Punishes players with a command and plays an animation over them first.
@@ -77,6 +78,7 @@ public final class ReactPunishAddon extends JavaAddon {
     private volatile LoadedSettings active;
 
     private volatile boolean disabled;
+    private long reloadRevision;
 
     @Override
     public void onEnable() {
@@ -90,7 +92,7 @@ public final class ReactPunishAddon extends JavaAddon {
         this.reconnectMonitor = environment().scheduler().schedule(
                 () -> {
                     if (this.pending.hasPending()) {
-                        this.pending.pollOnline(environment().platform().onlinePlayers());
+                        this.pending.pollOnline(environment().platform()::player);
                     }
                 },
                 TickSchedule.repeating(20, 20)
@@ -108,9 +110,6 @@ public final class ReactPunishAddon extends JavaAddon {
         synchronized (this.lifecycleLock) {
             this.disabled = true;
             this.active = null;
-            if (this.previews != null) {
-                this.previews.close();
-            }
             if (this.pending != null) {
                 this.pending.clear();
             }
@@ -120,6 +119,9 @@ public final class ReactPunishAddon extends JavaAddon {
             if (this.reconnectMonitor != null) {
                 this.reconnectMonitor.cancel();
                 this.reconnectMonitor = null;
+            }
+            if (this.previews != null) {
+                this.previews.close();
             }
         }
 
@@ -138,6 +140,7 @@ public final class ReactPunishAddon extends JavaAddon {
             if (this.disabled) {
                 return;
             }
+            final long revision = ++this.reloadRevision;
             final LoadedSettings reloaded;
             try {
                 reloaded = load();
@@ -147,7 +150,7 @@ public final class ReactPunishAddon extends JavaAddon {
             }
             environment().scheduler().schedule(() -> {
                 synchronized (this.lifecycleLock) {
-                    if (this.disabled) {
+                    if (this.disabled || revision != this.reloadRevision) {
                         return;
                     }
                     final LoadedSettings previous = this.active;
@@ -169,9 +172,13 @@ public final class ReactPunishAddon extends JavaAddon {
             final @NotNull LoadedSettings current
     ) {
 
-        new PunishCommand(
-                current.label(), current.types(), (player, context) -> punish(player, context, current)
-        ).register(environment().commands());
+        new PunishCommand(current.label(), current.types(), (player, context) -> {
+            try {
+                punish(player, context, current);
+            } catch (final RuntimeException failure) {
+                logger().error("Could not start punishment for {}", player.uniqueId(), failure);
+            }
+        }).register(environment().commands());
         if (!current.types().containsKey("preview")) {
             this.previews.register(current.label(), current.scenes(), current.rotations(), current.drop(), current.gallery());
         } else {
@@ -232,6 +239,9 @@ public final class ReactPunishAddon extends JavaAddon {
             final @NotNull LoadedSettings current
     ) {
 
+        if (this.active != current || !safeTarget(player.name()) || !singleLine(context.reason())) {
+            return;
+        }
         final String selected = current.rotations().select(context.type(), context.animation());
         final Sequence<PlatformPlayer> sequence = selected == null ? null : context.punishType().sequence(selected);
         if (sequence == null) {
@@ -267,19 +277,57 @@ public final class ReactPunishAddon extends JavaAddon {
             final @NotNull Iterable<? extends ExecutableAction<? super Audience>> before
     ) {
 
-        final Map<String, String> placeholders = Map.of(
-                "{player.name}", player.name(),
-                "{scene}", context.animation(),
-                "{player.uuid}", player.uniqueId().toString(),
-                "{context.input-after-type}", context.reason(),
-                "{reason}", context.reason()
+        final String scene = context.animation();
+        final String reason = context.reason();
+        this.actionRunner.runForSession(
+                player, before, context.punishType().actions(), target -> placeholders(target, scene, reason)
         );
-        this.actionRunner.runTracked(
-                player,
-                before,
-                context.punishType().actions(),
-                input -> replacePlaceholders(input, placeholders)
-        );
+
+    }
+
+    static @NotNull UnaryOperator<String> placeholders(
+            final @NotNull PlatformPlayer player,
+            final @NotNull String scene,
+            final @NotNull String reason
+    ) {
+
+        final String name = player.name();
+        if (!safeTarget(name) || !singleLine(reason)) {
+            throw new IllegalArgumentException("Invalid punishment command argument");
+        }
+        final Map<String, String> values = Map.of("{player.name}", name, "{scene}", scene, "{player.uuid}", player.uniqueId().toString(), "{context.input-after-type}", reason, "{reason}", reason);
+        return input -> replacePlaceholders(input, values);
+
+    }
+
+    private static boolean safeTarget(
+            final @NotNull String name
+    ) {
+
+        if (name.isEmpty() || name.startsWith("@") || name.equals("*") || !singleLine(name)) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            final char ch = name.charAt(i);
+            if (Character.isSpaceChar(ch) || ch == '"' || ch == '\'' || ch == '\\') {
+                return false;
+            }
+        }
+        return true;
+
+    }
+
+    private static boolean singleLine(
+            final @NotNull String value
+    ) {
+
+        for (int i = 0; i < value.length(); i++) {
+            final char ch = value.charAt(i);
+            if (Character.isISOControl(ch) || ch == '\u2028' || ch == '\u2029') {
+                return false;
+            }
+        }
+        return true;
 
     }
 
@@ -344,6 +392,7 @@ public final class ReactPunishAddon extends JavaAddon {
     private @NotNull LoadedSettings load() {
 
         final CommentedConfigurationNode main = read(MAIN_CONFIG, MAIN_MIGRATIONS);
+        validateConfig(main);
         final CommentedConfigurationNode holyWorld = read(HOLYWORLD_CONFIG, ConfigMigrationChain.none());
         final ActionParser<Audience> parser = environment().actions();
         final CommentedConfigurationNode sceneConfig = read("animations/scenes.yml", ConfigMigrationChain.none());
@@ -397,6 +446,26 @@ public final class ReactPunishAddon extends JavaAddon {
                 label, types, Collections.unmodifiableMap(scenes), DropProfile.read(settingsNode.node("stack-drop")), renderer,
                 rotations, ruleKick, GalleryTemplate.load(environment(), getClass().getClassLoader(), language(), known, scenes)
         );
+    }
+
+    static void validateConfig(
+            final @NotNull ConfigurationNode main
+    ) {
+
+        if (!main.node("types").isMap()) {
+            throw new IllegalArgumentException("Expected a map of punishment types");
+        }
+        final ConfigurationNode settings = main.node("settings");
+        if (!settings.virtual() && !settings.isMap()) {
+            throw new IllegalArgumentException("Expected a map at settings");
+        }
+        for (final String key : List.of("rule-kick", "stack-drop")) {
+            final ConfigurationNode section = settings.node(key);
+            if (!section.virtual() && !section.isMap()) {
+                throw new IllegalArgumentException("Expected a map at settings." + key);
+            }
+        }
+
     }
 
     private @NotNull Map<String, PunishType> loadTypes(

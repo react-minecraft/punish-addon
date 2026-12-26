@@ -173,7 +173,7 @@ public final class MagneticLift implements AutoCloseable {
     ) {
 
         final double rise = smooth((double) tick / Math.min(19, Math.max(6, descent * 0.64)));
-        final double fall = smooth((double) (tick - descent) / (end - descent));
+        final double fall = end == descent ? 0 : smooth((double) (tick - descent) / (end - descent));
         final double bob = 0.046 * Math.sin(tick * 0.23) * rise;
         return (this.height + bob) * rise * (1 - fall);
 

@@ -87,7 +87,7 @@ public abstract class TimedTickingSequence implements Sequence<PlatformPlayer> {
 
             }, TICK_SCHEDULE);
         } catch (final RuntimeException | Error failure) {
-            action.discard();
+            action.defer();
             throw failure;
         }
         action.attach(task);

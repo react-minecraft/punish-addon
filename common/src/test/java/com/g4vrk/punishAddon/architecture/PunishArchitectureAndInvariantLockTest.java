@@ -169,10 +169,125 @@ final class PunishArchitectureAndInvariantLockTest {
     }
 
     @Test
+    void disablingFromSceneCleanupStopsThePendingCommand() {
+
+        final PendingActionManager manager = new PendingActionManager(NOPLogger.NOP_LOGGER);
+        final PlatformPlayer player = proxyPlayer(UUID.randomUUID(), new AtomicBoolean(true), 1);
+        final AtomicInteger completed = new AtomicInteger();
+        final PendingActionManager.Action action = manager.track(player, target -> completed.incrementAndGet());
+        action.onClose(manager::clear);
+
+        assertFalse(action.complete(player));
+        assertEquals(0, completed.get());
+        assertFalse(manager.hasPending());
+
+    }
+
+    @Test
+    void closingDuringResumePreventsLaterCallbacksFromTheSamePoll() {
+
+        final PendingActionManager manager = new PendingActionManager(NOPLogger.NOP_LOGGER);
+        final PlatformPlayer player = proxyPlayer(UUID.randomUUID(), new AtomicBoolean(true), 1);
+        final AtomicInteger resumed = new AtomicInteger();
+        manager.track(player, target -> manager.clear()).defer();
+        manager.track(player, target -> resumed.incrementAndGet()).defer();
+
+        manager.pollOnline(List.of(player));
+
+        assertEquals(0, resumed.get());
+        assertFalse(manager.hasPending());
+
+    }
+
+    @Test
+    void retiringAnEntityTaskReleasesTheSceneAndResumesOnlyThePunishment() {
+
+        final PendingActionManager manager = new PendingActionManager(NOPLogger.NOP_LOGGER);
+        final PlatformPlayer player = proxyPlayer(UUID.randomUUID(), new AtomicBoolean(true), 1);
+        final AtomicInteger closed = new AtomicInteger();
+        final AtomicInteger resumed = new AtomicInteger();
+        final AtomicInteger lookups = new AtomicInteger();
+        final PendingActionManager.Action action = manager.track(player, target -> resumed.incrementAndGet());
+        action.onClose(closed::incrementAndGet);
+        action.attach(dummyTask(new AtomicBoolean(true)));
+        assertTrue(action.deferred());
+        assertFalse(action.complete(player));
+        final PendingActionManager.Action preview = manager.track(player, target -> resumed.incrementAndGet(), false);
+        preview.onClose(closed::incrementAndGet);
+        final PlatformPlayer rejoined = proxyPlayer(player.uniqueId(), new AtomicBoolean(true), 2);
+        manager.pollOnline(id -> {
+            assertEquals(player.uniqueId(), id);
+            lookups.incrementAndGet();
+            return rejoined;
+        });
+
+        assertEquals(1, lookups.get());
+        assertEquals(1, resumed.get());
+        assertEquals(2, closed.get());
+        assertFalse(manager.hasPending());
+
+    }
+
+    @Test
+    void schedulingFailureDoesNotEraseThePunishment() {
+
+        final PendingActionManager manager = new PendingActionManager(NOPLogger.NOP_LOGGER);
+        final PlatformPlayer player = proxyPlayer(UUID.randomUUID(), new AtomicBoolean(true), 1);
+        final AtomicInteger completed = new AtomicInteger();
+        final TimedTickingSequence sequence = new TimedTickingSequence(1, failingScheduler()) {
+
+            @Override
+            public @NotNull SequenceSession newSession(
+                    final @NotNull PlatformPlayer source,
+                    final @NotNull BiConsumer<PlatformPlayer, Iterable<? extends ExecutableAction<? super Audience>>> onEnd
+            ) {
+
+                final PendingActionManager.Action action = manager.track(source, target -> onEnd.accept(target, List.of()));
+                return () -> scheduleVisualSequence(source, action, () -> {
+
+                }, tick -> {
+
+                }, () -> action.complete(source));
+
+            }
+
+        };
+        final SequenceSession session = sequence.newSession(player, (target, before) -> completed.incrementAndGet());
+        assertThrows(UnsupportedOperationException.class, session::start);
+        manager.pollOnline(List.of(player));
+        manager.pollOnline(List.of(player));
+        assertEquals(1, completed.get());
+        assertFalse(manager.hasPending());
+
+    }
+
+    @Test
+    void restartedActionUsesTheNewSessionAndIgnoresTheOldCallback() {
+
+        final List<Runnable> callbacks = new ArrayList<>();
+        final List<String> results = new ArrayList<>();
+        final PendingActionManager manager = new PendingActionManager(NOPLogger.NOP_LOGGER);
+        final PunishmentActionRunner runner = new PunishmentActionRunner(routingScheduler(callbacks, "scheduleEntity"), NOPLogger.NOP_LOGGER, manager);
+        final PlatformPlayer player = proxyPlayer(UUID.randomUUID(), new AtomicBoolean(true), 1);
+        final PlatformPlayer rejoined = proxyPlayer(player.uniqueId(), new AtomicBoolean(true), 2);
+        final ExecutableAction<Audience> action = new ExecutableAction<>((target, value) -> results.add(value), "session");
+        runner.runForSession(player, List.of(), List.of(action), target -> value -> value + target.entityId());
+        manager.pollOnline(List.of(rejoined));
+
+        assertEquals(2, callbacks.size());
+        callbacks.get(0).run();
+        callbacks.get(1).run();
+        callbacks.get(1).run();
+        assertEquals(List.of("session2"), results);
+        assertFalse(manager.hasPending());
+
+    }
+
+    @Test
     void trackedRunExecutesUncontextualActionEvenWhenPlayerIsOffline() {
 
         final List<Runnable> globalRunnables = new ArrayList<>();
-        final TaskScheduler<PlatformPlayer> scheduler = routingScheduler(globalRunnables);
+        final TaskScheduler<PlatformPlayer> scheduler = routingScheduler(globalRunnables, "schedule");
         final PendingActionManager manager = new PendingActionManager(NOPLogger.NOP_LOGGER);
         final PunishmentActionRunner runner = new PunishmentActionRunner(scheduler, NOPLogger.NOP_LOGGER, manager);
         final PlatformPlayer offlinePlayer = proxyPlayer(UUID.randomUUID(), new AtomicBoolean(false), 1);
@@ -199,8 +314,10 @@ final class PunishArchitectureAndInvariantLockTest {
         );
 
         assertEquals(1, globalRunnables.size());
+        manager.pollOnline(List.of());
         globalRunnables.get(0).run();
         assertEquals(1, executed.get());
+        assertFalse(manager.hasPending());
 
     }
 
@@ -390,15 +507,17 @@ final class PunishArchitectureAndInvariantLockTest {
 
     @SuppressWarnings("unchecked")
     private static @NotNull TaskScheduler<PlatformPlayer> routingScheduler(
-            final @NotNull List<Runnable> globalRunnables
+            final @NotNull List<Runnable> callbacks,
+            final @NotNull String expectedMethod
     ) {
 
         return (TaskScheduler<PlatformPlayer>) Proxy.newProxyInstance(
                 TaskScheduler.class.getClassLoader(),
                 new Class<?>[] {TaskScheduler.class},
                 (proxy, method, args) -> {
-                    if ("schedule".equals(method.getName()) && args != null && args.length > 0 && args[0] instanceof Runnable runnable) {
-                        globalRunnables.add(runnable);
+                    final int index = "schedule".equals(expectedMethod) ? 0 : 1;
+                    if (expectedMethod.equals(method.getName()) && args != null && args.length > index && args[index] instanceof Runnable runnable) {
+                        callbacks.add(runnable);
                         return dummyTask(new AtomicBoolean());
                     }
                     throw new AssertionError("Unexpected scheduler call: " + method.getName());

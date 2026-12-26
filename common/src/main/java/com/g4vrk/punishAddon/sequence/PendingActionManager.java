@@ -10,12 +10,12 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Owns pending punishments from scheduling until completion or the player's next join.
@@ -25,7 +25,7 @@ public final class PendingActionManager {
 
     private final Logger logger;
     private final Map<UUID, List<Action>> pending = new HashMap<>();
-    private boolean closed;
+    private volatile boolean closed;
 
     public PendingActionManager(
             final @NotNull Logger logger
@@ -66,22 +66,29 @@ public final class PendingActionManager {
 
     }
 
-    public synchronized @NotNull Action track(
+    public @NotNull Action track(
             final @NotNull PlatformPlayer player,
             final @NotNull Consumer<PlatformPlayer> completion,
             final boolean resume
+    ) {
+
+        return track(player, completion, resume, false);
+
+    }
+
+    public synchronized @NotNull Action track(
+            final @NotNull PlatformPlayer player,
+            final @NotNull Consumer<PlatformPlayer> completion,
+            final boolean resume,
+            final boolean global
     ) {
 
         if (this.closed) {
             throw new IllegalStateException("The punishment addon is disabled");
         }
         final UUID playerId = player.uniqueId();
-        final Action action = new Action(
-                playerId,
-                player,
-                Objects.requireNonNull(completion, "completion"),
-                resume
-        );
+        final Action action = new Action(playerId, player, Objects.requireNonNull(completion, "completion"), resume);
+        action.global = global;
         this.pending.computeIfAbsent(playerId, ignored -> new ArrayList<>()).add(action);
         return action;
 
@@ -97,75 +104,89 @@ public final class PendingActionManager {
             final @NotNull Collection<? extends PlatformPlayer> onlinePlayers
     ) {
 
-        final List<Map.Entry<PlatformPlayer, Action>> toResume = new ArrayList<>();
-        synchronized (this) {
-            if (this.closed || this.pending.isEmpty()) {
-                return;
-            }
-            final Map<UUID, PlatformPlayer> onlineById = new HashMap<>(onlinePlayers.size() * 2 + 1);
-            for (final PlatformPlayer online : onlinePlayers) {
-                if (online.online()) {
-                    onlineById.put(online.uniqueId(), online);
-                }
-            }
-            final Iterator<Map.Entry<UUID, List<Action>>> mapIterator = this.pending.entrySet().iterator();
-            while (mapIterator.hasNext()) {
-                final Map.Entry<UUID, List<Action>> entry = mapIterator.next();
-                final PlatformPlayer online = onlineById.get(entry.getKey());
-                final List<Action> actions = entry.getValue();
-                final Iterator<Action> listIterator = actions.iterator();
-                while (listIterator.hasNext()) {
-                    final Action action = listIterator.next();
-                    if (action.state == State.ACTIVE
-                            && (online == null || !action.owner.online() || action.owner.entityId() != online.entityId())) {
-                        action.defer();
-                    }
-                    if (action.state == State.DEFERRED && (!action.resume || online != null)) {
-                        action.markCompleted();
-                        listIterator.remove();
-                        if (action.resume) {
-                            toResume.add(Map.entry(online, action));
-                        }
-                    }
-                }
-                if (actions.isEmpty()) {
-                    mapIterator.remove();
-                }
+        final Map<UUID, PlatformPlayer> onlineById = new HashMap<>();
+        for (final PlatformPlayer online : onlinePlayers) {
+            if (online.online()) {
+                onlineById.put(online.uniqueId(), online);
             }
         }
-        for (final Map.Entry<PlatformPlayer, Action> item : toResume) {
-            try {
-                item.getValue().completion.accept(item.getKey());
-            } catch (final RuntimeException failure) {
-                this.logger.error("Could not resume deferred punishment for {}", item.getKey().uniqueId(), failure);
-            }
-        }
+        pollOnline(onlineById::get);
 
     }
 
-    public synchronized void clear() {
-
-        this.closed = true;
-        for (final List<Action> actions : this.pending.values()) {
-            actions.forEach(Action::markCompletedAndCancel);
-        }
-        this.pending.clear();
-
-    }
-
-    private synchronized boolean remove(
-            final @NotNull Action action,
-            final boolean requireActive
+    /**
+     * Looks up each pending UUID once. Callbacks may start another action or close the addon.
+     */
+    public void pollOnline(
+            final @NotNull Function<UUID, @Nullable PlatformPlayer> lookup
     ) {
 
-        final List<Action> actions = this.pending.get(action.player);
-        if (requireActive && !action.active() || actions == null || !actions.remove(action)) {
-            return false;
+        final List<Action> snapshot = new ArrayList<>();
+        synchronized (this) {
+            if (this.closed) {
+                return;
+            }
+            this.pending.values().forEach(snapshot::addAll);
         }
-        if (actions.isEmpty()) {
-            this.pending.remove(action.player);
+        UUID previous = null;
+        PlatformPlayer online = null;
+        for (final Action action : snapshot) {
+            if (!action.player.equals(previous)) {
+                previous = action.player;
+                online = lookup.apply(previous);
+            }
+            final PlatformPlayer target = online != null && online.online() ? online : null;
+            final PlatformPlayer owner = action.owner;
+            if (owner != null && (target == null || !owner.online() || owner.entityId() != target.entityId())) {
+                action.defer(true);
+            }
+            if (target == null || !action.deferred() || !remove(action, State.DEFERRED)) {
+                continue;
+            }
+            try {
+                action.completion.accept(target);
+            } catch (final RuntimeException failure) {
+                this.logger.error("Could not resume deferred punishment for {}", action.player, failure);
+            }
         }
-        action.markCompletedAndCancel();
+
+    }
+
+    public void clear() {
+
+        final List<Action> snapshot = new ArrayList<>();
+        synchronized (this) {
+            this.closed = true;
+            this.pending.values().forEach(snapshot::addAll);
+        }
+        snapshot.forEach(Action::discard);
+
+    }
+
+    private boolean remove(
+            final @NotNull Action action,
+            final @Nullable State required
+    ) {
+
+        final boolean cancel;
+        synchronized (this) {
+            if (required != null && (this.closed || action.state != required)) {
+                return false;
+            }
+            final List<Action> actions = this.pending.get(action.player);
+            if (actions == null || !actions.remove(action)) {
+                return false;
+            }
+            if (actions.isEmpty()) {
+                this.pending.remove(action.player);
+            }
+            cancel = action.state == State.ACTIVE;
+            action.state = State.COMPLETED;
+            action.owner = null;
+        }
+        if (cancel) {
+            action.cancelAttachedTask();
+        }
         return true;
 
     }
@@ -173,6 +194,7 @@ public final class PendingActionManager {
     private enum State {
 
         ACTIVE,
+        DEFERRING,
         DEFERRED,
         COMPLETED
 
@@ -184,7 +206,8 @@ public final class PendingActionManager {
     public final class Action {
 
         private final UUID player;
-        private final PlatformPlayer owner;
+        private volatile @Nullable PlatformPlayer owner;
+        private boolean global;
         private final Consumer<PlatformPlayer> completion;
         private final boolean resume;
         private @Nullable Task task;
@@ -207,7 +230,7 @@ public final class PendingActionManager {
 
         public boolean active() {
 
-            return this.state == State.ACTIVE;
+            return !closed && this.state == State.ACTIVE;
 
         }
 
@@ -217,53 +240,82 @@ public final class PendingActionManager {
 
         }
 
-        public synchronized void attach(
+        public void attach(
                 final @NotNull Task scheduled
         ) {
 
-            if (this.state == State.ACTIVE) {
-                this.task = scheduled;
-            } else {
-                scheduled.cancel();
+            if (scheduled.isCancelled()) {
+                defer();
+                return;
             }
+            synchronized (PendingActionManager.this) {
+                if (active()) {
+                    this.task = scheduled;
+                    return;
+                }
+            }
+            scheduled.cancel();
 
         }
 
         /**
          * Releases the connection's visual resources even if the entity scheduler retires.
          */
-        public synchronized void onClose(
+        public void onClose(
                 final @NotNull Runnable cleanup
         ) {
 
-            if (this.state != State.ACTIVE) {
-                cleanup.run();
+            synchronized (PendingActionManager.this) {
+                if (active()) {
+                    this.cleanup = cleanup;
+                    return;
+                }
+            }
+            cleanup.run();
+
+        }
+
+        /**
+         * Global actions remain runnable after the entity scheduler retires.
+         */
+        public boolean route(
+                final boolean global
+        ) {
+
+            synchronized (PendingActionManager.this) {
+                this.global = global;
+                return active();
+            }
+
+        }
+
+        public void defer() {
+
+            defer(false);
+
+        }
+
+        private void defer(
+                final boolean disconnected
+        ) {
+
+            synchronized (PendingActionManager.this) {
+                if (!active() || (disconnected && this.global)) {
+                    return;
+                }
+                this.state = State.DEFERRING;
+                this.owner = null;
+            }
+            cancelAttachedTask();
+            if (!this.resume) {
+                discard();
                 return;
             }
-            this.cleanup = cleanup;
-
-        }
-
-        public synchronized void defer() {
-
-            if (this.state != State.ACTIVE) {
-                return;
+            synchronized (PendingActionManager.this) {
+                if (this.state == State.DEFERRING) {
+                    this.state = State.DEFERRED;
+                }
             }
-            this.state = State.DEFERRED;
-            cancelAttachedTask();
-
-        }
-
-        private synchronized void markCompleted() {
-
-            this.state = State.COMPLETED;
-
-        }
-
-        private synchronized void markCompletedAndCancel() {
-
-            this.state = State.COMPLETED;
-            cancelAttachedTask();
 
         }
 
@@ -280,7 +332,11 @@ public final class PendingActionManager {
             }
 
             if (this.task != null) {
-                this.task.cancel();
+                try {
+                    this.task.cancel();
+                } catch (final RuntimeException failure) {
+                    logger.warn("Could not cancel a punishment task for {}", this.player, failure);
+                }
                 this.task = null;
             }
 
@@ -290,10 +346,8 @@ public final class PendingActionManager {
                 final @NotNull PlatformPlayer target
         ) {
 
-            synchronized (PendingActionManager.this) {
-                if (!remove(this, true)) {
-                    return false;
-                }
+            if (!remove(this, State.ACTIVE) || closed) {
+                return false;
             }
             this.completion.accept(target);
             return true;
@@ -302,7 +356,7 @@ public final class PendingActionManager {
 
         public void discard() {
 
-            remove(this, false);
+            remove(this, null);
 
         }
 
